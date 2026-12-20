@@ -1,3 +1,4 @@
+import { InferenceError } from "@/lib/inference-error";
 import { NextResponse } from "next/server";
 import { ZodError, type ZodTypeAny, type infer as ZodInfer } from "zod";
 import { UnauthorizedError } from "@/lib/auth";
@@ -95,6 +96,10 @@ export function unauthorized(message = "Unauthorized") {
 }
 
 export function errorResponse(error: unknown) {
+  if (error instanceof InferenceError) {
+    return NextResponse.json({ error: error.message, code: "INFERENCE_ERROR" }, { status: error.status });
+  }
+
   if (error instanceof UnauthorizedError) {
     return unauthorized(error.message);
   }

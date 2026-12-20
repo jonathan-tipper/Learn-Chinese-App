@@ -1,6 +1,6 @@
-import { env, isVeniceEnabled } from "@/lib/env";
+import { env, isOpenAIEnabled } from "@/lib/env";
 import type { MessageRecord, Profile } from "@/lib/types";
-import { type TokenUsage, chatComplete, estimateModelCostUsd } from "@/server/llm/venice";
+import { type TokenUsage, chatComplete, estimateModelCostUsd } from "@/server/llm/openai";
 
 export interface SummarizeSessionInput {
   messages: MessageRecord[];
@@ -11,6 +11,7 @@ export interface SummarizeSessionInput {
 export interface SummarizeSessionResult {
   summary: string;
   generated: boolean;
+  latencyMs?: number;
   usage?: TokenUsage;
   model?: string;
   costUsd?: number;
@@ -35,7 +36,7 @@ export async function summarizeSession(input: SummarizeSessionInput): Promise<Su
   const conversational = input.messages.filter((message) => message.role !== "system");
   const fallback = fallbackSessionSummary(conversational);
 
-  if (!isVeniceEnabled() || conversational.length < 2) {
+  if (!isOpenAIEnabled() || conversational.length < 2) {
     return { summary: fallback, generated: false };
   }
 
@@ -46,7 +47,7 @@ export async function summarizeSession(input: SummarizeSessionInput): Promise<Su
 
   try {
     const result = await chatComplete({
-      model: input.model ?? env.veniceSimpleModel,
+      model: input.model ?? env.openaiSimpleModel,
       temperature: 0.2,
       maxTokens: 140,
       timeoutMs: 20_000,
@@ -68,6 +69,7 @@ export async function summarizeSession(input: SummarizeSessionInput): Promise<Su
     return {
       summary,
       generated: true,
+      latencyMs: result.latencyMs,
       usage: result.usage,
       model: result.model,
       costUsd: estimateModelCostUsd(result.model, result.usage)

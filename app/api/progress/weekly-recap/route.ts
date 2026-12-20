@@ -1,9 +1,11 @@
+import { chatComplete } from "@/server/llm/openai";
+import { recordTextUsage } from "@/server/llm/usage";
 import { getUserIdFromRequest } from "@/lib/auth";
 import { errorResponse, ok, withRequestContext } from "@/lib/http";
-import { env, isVeniceEnabled } from "@/lib/env";
+import { env, isOpenAIEnabled } from "@/lib/env";
 import { computeProgressSummary, listSessionsByUser } from "@/server/store";
 
-async function generateRecapWithVenice(input: {
+async function generateRecap(userId: string, input: {
   totalSessions: number;
   totalMinutes: number;
   streakDays: number;
@@ -21,35 +23,18 @@ async function generateRecapWithVenice(input: {
     "Be specific, warm, and motivating. Include 1-2 Mandarin words if relevant. Return plain text only, no JSON."
   ].filter(Boolean).join("\n");
 
-  const response = await fetch(`${env.veniceBaseUrl}/chat/completions`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${env.veniceApiKey}`
-    },
-    body: JSON.stringify({
-      model: env.veniceSimpleModel,
-      temperature: 0.6,
-      messages: [
-        {
-          role: "system",
-          content: "You are a friendly Mandarin learning coach writing a brief weekly progress recap."
-        },
-        { role: "user", content: prompt }
-      ]
-    })
+  const result = await chatComplete({
+    model: env.openaiSimpleModel,
+    temperature: 0.6,
+    maxTokens: 220,
+    timeoutMs: 20_000,
+    messages: [
+      { role: "system", content: "You are a friendly Mandarin learning coach writing a brief weekly progress recap." },
+      { role: "user", content: prompt }
+    ]
   });
-
-  if (!response.ok) {
-    throw new Error(`Venice request failed (${response.status})`);
-  }
-
-  const payload = (await response.json()) as {
-    choices?: Array<{ message?: { content?: string } }>;
-  };
-  const content = payload.choices?.[0]?.message?.content?.trim();
-  if (!content) throw new Error("Empty recap response");
-  return content;
+  await recordTextUsage(userId, "WeeklyRecap", result);
+  return result.content;
 }
 
 function generateStaticRecap(input: {
@@ -59,7 +44,7 @@ function generateStaticRecap(input: {
   vocabLearning: number;
 }): string {
   if (input.totalSessions === 0) {
-    return "You haven't started learning yet — your first session is waiting! Every journey begins with 你好 (nǐ hǎo).";
+    return "No practice recorded this week. Start with 你好 (nǐ hǎo).";
   }
   const minuteStr = input.totalMinutes >= 60
     ? `${Math.floor(input.totalMinutes / 60)}h ${input.totalMinutes % 60}m`
@@ -83,33 +68,17 @@ async function getWeeklyRecapHandler(request: Request) {
       .map((s) => s.summary)
       .filter((s): s is string => Boolean(s));
 
-    let recap: string;
-    if (isVeniceEnabled()) {
-      try {
-        recap = await generateRecapWithVenice({
-          totalSessions: recentSessions.length,
-          totalMinutes: summary.totalMinutes,
-          streakDays: summary.streakDays,
-          vocabLearning: summary.vocabLearning,
-          weakAreas: summary.weakAreas,
-          sessionSummaries
-        });
-      } catch {
-        recap = generateStaticRecap({
-          totalSessions: summary.totalSessions,
-          totalMinutes: summary.totalMinutes,
-          streakDays: summary.streakDays,
-          vocabLearning: summary.vocabLearning
-        });
-      }
-    } else {
-      recap = generateStaticRecap({
-        totalSessions: summary.totalSessions,
-        totalMinutes: summary.totalMinutes,
-        streakDays: summary.streakDays,
-        vocabLearning: summary.vocabLearning
-      });
-    }
+    const week = {
+      totalSessions: summary.weeklySessions,
+      totalMinutes: summary.weeklyMinutes,
+      streakDays: summary.streakDays,
+      vocabLearning: summary.vocabLearning,
+      weakAreas: summary.weakAreas,
+      sessionSummaries
+    };
+    const recap = isOpenAIEnabled() && week.totalSessions > 0
+      ? await generateRecap(userId, week).catch(() => generateStaticRecap(week))
+      : generateStaticRecap(week);
 
     return ok({ recap });
   } catch (error) {

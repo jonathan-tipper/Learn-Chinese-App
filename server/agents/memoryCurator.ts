@@ -1,8 +1,8 @@
 import { z } from "zod";
-import { env, isVeniceEnabled } from "@/lib/env";
+import { env, isOpenAIEnabled } from "@/lib/env";
 import type { MemoryItem, Profile } from "@/lib/types";
 import { addMemory } from "@/server/store";
-import { type TokenUsage, chatComplete, estimateModelCostUsd, parseJsonObject } from "@/server/llm/venice";
+import { type TokenUsage, chatComplete, zodTextFormat, estimateModelCostUsd, parseJsonObject } from "@/server/llm/openai";
 
 /**
  * Memory Curator agent: after each tutor turn, extracts durable facts about the learner
@@ -17,6 +17,10 @@ const candidateSchema = z.object({
   key: z.string().min(2).max(60),
   value: z.string().min(2).max(240)
 });
+
+const memoryFormat = zodTextFormat(z.object({
+  memories: z.array(candidateSchema).max(3)
+}), "learner_memories");
 
 export type MemoryCandidate = z.infer<typeof candidateSchema>;
 
@@ -113,16 +117,16 @@ export async function curateMemories(input: CurateMemoriesInput): Promise<Curate
   if (!shouldCurateMemories(input.message)) {
     return { saved: [], skippedReason: "too_short" };
   }
-  if (!isVeniceEnabled()) {
+  if (!isOpenAIEnabled()) {
     return { saved: [], skippedReason: "provider_disabled" };
   }
 
-  const model = input.model ?? env.veniceSimpleModel;
+  const model = input.model ?? env.openaiSimpleModel;
 
   try {
     const result = await chatComplete({
       model,
-      json: true,
+      format: memoryFormat,
       temperature: 0.1,
       maxTokens: 320,
       timeoutMs: 20_000,

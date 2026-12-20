@@ -4,11 +4,11 @@
 
 ## Implementation status
 
-> Last updated: 2026-09-06 | Branch: `feat/coach-core-planner-characters`
+> Provider revision 2026-12-19 on `feat/openai-inference`. Live model access and Mandarin playback still need validation with a project key.
 >
-> **v0.2 (this branch):** streaming tutor with full conversation memory, Memory Curator agent,
+> **v0.2** includes a streaming tutor with recent conversation context, Memory Curator agent,
 > persisted rolling 7-day Curriculum Planner, character library, automatic session lifecycle
-> (auto-close, real durations, model summaries), answer-safe SRS hints, unified Venice client
+> (auto-close, real durations, model summaries), answer-safe SRS hints, OpenAI integration
 > with real token usage, pronunciation coach with plan-driven speaking prompts, daily reminders
 > with real content. See README "Agent graph" and "Database migrations".
 
@@ -24,21 +24,21 @@
 |------|--------|-------|
 | Platform foundation | ✅ | Next.js 16, Supabase Auth, Tailwind, shadcn/ui |
 | Data model + RLS | ✅ | All tables live; RLS enforced; 7 migrations |
-| Chat tutor (streaming) | ✅ | LangGraph + Venice; true token streaming of the answer; full conversation history; coach style/level-aware prompt; intents handled by the model |
+| Chat tutor (streaming) | ✅ | LangGraph + OpenAI Responses; streamed answer; up to 12 previous messages; coach style/level-aware prompt; intents handled by the model |
 | Onboarding | ✅ | <2 min; goals, level, style, interests; 7-day plan stub |
 | Memory system | ✅ | Memory Curator agent auto-extracts durable facts each turn; remember/forget commands; Memory page; audit trail |
 | SRS + review loop | ✅ | SM-2 scheduling; cloze hints from the source sentence + topic tags; legacy cards repaired on read; offline grade queue |
-| Audio / TTS | ✅ | ElevenLabs primary; Venice fallback; play buttons in chat + review |
+| Audio / TTS | ✅ | OpenAI Realtime playback in chat, review, characters and tone practice |
 | PWA / offline | ✅ | Service worker; install prompt; background sync |
 | Push notifications | ✅ | Web Push API; VAPID; Supabase subscription storage |
 | Home page live stats | ✅ | Streak, due cards, goal fetched from API (not hardcoded) |
 | Continuity preview | ✅ | Fetches real last-session data from `/api/progress/continuity` |
-| Weekly AI recap | ✅ | Venice-generated "Your week in Mandarin" on progress page |
+| Weekly AI recap | ✅ | OpenAI-generated "Your week in Mandarin" on progress page |
 | Progress / insights | ✅ | Streak/minutes from real activity (auto-closed sessions count); mastered vs learning split; weak areas include card topics; learning_events for D1/D7 |
 | Curriculum Planner Agent | ✅ | Persisted rolling 7-day plan (`learning_plans`); today's item drives chat focus; `/plan` page; ticked off at session end; replan on demand |
 | Character practice | ✅ | `/characters` library of studied hanzi; on-demand cards with radical, components, mnemonic, common words, example, usage tip; cached in `character_cards` |
 | Pronunciation coach | ✅ | Tone minimal-pair drill with recorded evidence; speaking practice scores the transcript per syllable (tone/sound/missing) with tips; repeated slips feed weak areas |
-| Cost guardrails | ✅ | Per-session token budget (warn/limit); real provider token usage and per-model cost estimates recorded in `agent_runs` |
+| Cost guardrails | 🔶 | Chat checks a per-session estimate. `agent_runs` records usage and per-model cost estimates. No shared daily limit. |
 | HSK alignment | ❌ | Deferred to post-v0.1 (non-goal) |
 | Native app | ❌ | Deferred — browser/PWA only |
 
@@ -162,7 +162,7 @@ Coach response structure: ✅
 
 ### 5.6 Audio (v0.1) ✅
 
-- ✅ TTS via ElevenLabs (primary) with Venice audio fallback
+- ✅ AI voice playback via OpenAI Realtime
 - ✅ TTS play buttons on examples in chat CoachBubble
 - ✅ TTS play buttons on SRS review cards
 - ✅ Optional Web Speech API mic input for speaking practice
@@ -184,7 +184,7 @@ Coach response structure: ✅
 - ✅ Vocabulary in learning (live count)
 - ✅ Due cards count (live)
 - ✅ Weak areas — dynamically derived from SRS card performance (ease, last_result)
-- ✅ "Your week in Mandarin" — AI-generated recap via Venice (`/api/progress/weekly-recap`)
+- ✅ "Your week in Mandarin" — AI-generated recap via OpenAI (`/api/progress/weekly-recap`)
 - ❌ Vocabulary "mastered" tier (cards with high ease / long interval) — no mastered vs learning split
 - ❌ D1/D7 retention metrics not tracked
 
@@ -200,18 +200,18 @@ Stateful, long-running learning relationship using LangGraph for orchestration a
 
 | Agent | Status | Notes |
 |-------|--------|-------|
-| **Conversation Tutor Agent** | ✅ | `TutorResponse` node; Venice LLM; structured output |
+| **Conversation Tutor Agent** | ✅ | `TutorResponse` node; OpenAI Responses; structured output |
 | **Curriculum Planner Agent** | 🔶 | `Planner` node exists but is a pass-through stub; no real plan generation |
 | **Memory Curator Agent** | ✅ | `MemoryWrite` node; "remember/forget" commands; Supabase persistence |
 | **SRS Builder Agent** | ✅ | `SRSExtract` integrated in `/api/chat`; SM-2 scheduling |
 | **Pronunciation Coach Agent** | 🔶 | Web Speech API input present; no minimal-pair generation or tone scoring |
-| **Safety/Quality Gate** | 🔶 | Verify mode toggle affects temperature + prompting; no active claim-tagging |
+| **Safety/Quality Gate** | 🔶 | Verify changes the prompt on both models and lowers Luna's temperature. No active claim-tagging. |
 
 **Next for Curriculum Planner:** Generate a rolling 7-day topic plan at session start using the user's profile, recent session summaries, and weak areas. Return it in `planSnippet` from `/api/session/start` (currently hardcoded).
 
 ### 6.3 Graph flow ✅
 
-`UserMessage → ContextLoader → MemoryRetrieve → Planner (stub) → TutorResponse → SRSExtract → MemoryWrite → SafetyQualityGate → PersistTelemetry`
+`UserMessage → ContextLoader (including memory) → Planner → TutorResponse → parallel learningPersist and memoryCurator → route usage logging`
 
 Fallback graph (`runFallbackGraph`) used when LangGraph/Postgres unavailable — same node sequence without stateful checkpointing.
 
@@ -228,12 +228,20 @@ Deferred. Agents are all within one LangGraph app. A2A interface layer is post-v
 
 ---
 
-## 8) Venice API (LLM provider) ✅
+## 8) OpenAI inference
 
-- ✅ Venice used for all LLM calls (text + streaming)
-- ✅ Model selection: simple vs complex routing based on message length/intent
-- ✅ Custom model override via UI settings panel
-- ✅ Venice Audio used as TTS fallback when ElevenLabs unavailable
+- The server uses `OPENAI_API_KEY` for text and voice. The browser only calls the app API.
+- Fast defaults to `gpt-6-luna` and Deep to `gpt-6.1-terra`. Auto selects a tier by activity.
+  Custom and onboarding only accept supported text models. Legacy preferences fall back to the server defaults.
+- Luna handles routine practice with reasoning effort set to `none`. Terra handles grammar,
+  curriculum plans and character analysis with `high` reasoning by default. The server can select
+  `xhigh` with `OPENAI_TERRA_REASONING_EFFORT`. Reasoning counts towards output cost.
+- OpenAI Responses streams the tutor answer and generates structured lessons, plans, memory
+  candidates, speaking prompts and character cards. Summaries and recaps use plain text.
+- OpenAI Realtime generates speech with `gpt-realtime-2.1-mini`. Playback requires a completed
+  audio response with a matching transcript. Pronunciation scoring still uses the browser transcript.
+- Missing credentials leave explicit memory commands, cached content and template fallbacks available.
+  See [the rollout checks](README.md#deployment-checks) before enabling live inference.
 
 ---
 
@@ -312,9 +320,9 @@ All tables live in the `learn_chinese` schema with RLS enforced.
 ## 12) Quality, safety, and trust
 
 - ✅ Pinyin + hanzi + meaning shown in all responses
-- 🔶 Verify mode toggle in settings panel — affects temperature and prompting; active claim-tagging not yet implemented
+- 🔶 Verify mode changes prompting on both models and lowers Luna's temperature. Active claim-tagging is pending.
 - ✅ Memory transparency + deletion
-- ❌ Cost guardrails — **not implemented**. No token budgets per session/day; no spend alerts. This is a gap to address before any production traffic.
+- 🔶 Chat warns and limits by estimated session tokens. Cross-session spend limits and alerts remain open.
 
 **Next step for cost guardrails:** Add a `maxTokensPerSession` config in profile preferences; track cumulative token usage in `agent_runs`; return a soft warning when approaching limit.
 
@@ -347,7 +355,7 @@ Metrics defined but **not yet instrumented**:
 | **M7** | Live home page stats + dynamic continuity preview | ✅ Done |
 | **M8** | Curriculum Planner Agent (real rolling plan) | ❌ Next |
 | **M9** | Character card UI (radicals, mnemonic, common words) | ❌ Next |
-| **M10** | Cost guardrails + token budgeting | ❌ Next |
+| **M10** | Cost guardrails + token budgeting | 🔶 Session checks implemented |
 | **M11** | Analytics instrumentation (D1/D7 retention) | ❌ Next |
 | **M12** | vocab_items + grammar_points active usage | ❌ Backlog |
 | **M13** | HSK curriculum alignment | ❌ Backlog |
@@ -389,7 +397,7 @@ Metrics defined but **not yet instrumented**:
 ### 16.3 Workstream C — Agent runtime + chat loop ✅ COMPLETE
 
 **Outcomes achieved:**
-- ✅ All graph nodes implemented: `ContextLoader`, `MemoryRetrieve`, `Planner`, `TutorResponse`, `SRSExtract`, `MemoryWrite`, `SafetyQualityGate`, `PersistTelemetry`
+- ✅ The graph loads context, retrieves the plan, generates a response and persists learning and memories. The API logs usage. Verify mode changes the tutor request.
 - ✅ Postgres-backed `PostgresSaver` checkpointer (with `MemorySaver` fallback)
 - ✅ `/api/chat` streaming SSE route + message persistence
 - ✅ Structured response format enforced
@@ -430,7 +438,7 @@ Metrics defined but **not yet instrumented**:
 ### 16.7 Workstream G — Audio + pronunciation basics ✅ COMPLETE
 
 **Outcomes achieved:**
-- ✅ `/api/voice/tts` (ElevenLabs → Venice fallback)
+- ✅ `/api/voice/tts` (OpenAI Realtime)
 - ✅ TTS play buttons in chat examples and review cards
 - ✅ Web Speech API capture + heuristic feedback
 
@@ -441,9 +449,9 @@ Metrics defined but **not yet instrumented**:
 
 **Outcomes achieved:**
 - ✅ Progress view: minutes, streak, vocab count, weak areas (dynamic), due cards
-- ✅ Weekly recap: AI-generated via Venice (`/api/progress/weekly-recap`)
+- ✅ Weekly recap: AI-generated via OpenAI (`/api/progress/weekly-recap`)
 - ✅ Safety/uncertainty behaviours (verify mode in settings)
-- ✅ Fallback behaviour for unavailable LangGraph or Venice
+- ✅ Fallback behaviour for unavailable LangGraph or OpenAI
 
 **Remaining:**
 - ❌ Budget guardrails / token limits not implemented
@@ -485,8 +493,8 @@ All routes require `Authorization: Bearer <supabase_access_token>` unless noted.
 **Output:** `{ ok: true }`
 
 ### POST `/api/voice/tts` ✅
-**Input:** `{ text, voiceId?, speed? }`
-**Output:** `{ audioBase64, format }` or `{ audioUrl, format }`
+**Input:** `{ text, voiceId?, speed?, lang?: "zh" | "en" }`
+**Output:** `{ audioBase64, format: "audio/wav;base64", voiceId, provider: "openai" }`
 
 ### GET `/api/profile` ✅ _(added)_
 **Output:** `{ profile: Profile | null }`
@@ -501,7 +509,7 @@ All routes require `Authorization: Bearer <supabase_access_token>` unless noted.
 **Output:** `{ recap: string }` — AI-generated or static fallback
 
 ### GET `/api/models` ✅
-**Output:** `{ models: VeniceModel[] }`
+**Output:** `{ models: string[], defaults: { simple: string, complex: string } }`
 
 ### POST `/api/push/subscribe` ✅
 **Input:** `{ subscription: PushSubscription }`
@@ -521,7 +529,7 @@ All routes require `Authorization: Bearer <supabase_access_token>` unless noted.
 ### Trust & safety
 
 - ✅ User can view and delete long-term memories.
-- 🔶 Tutor marks uncertainty — verify mode lowers temperature and adjusts prompting; explicit "I'm not sure" claim-tagging not yet enforced.
+- 🔶 Verify mode prompts the tutor to mark uncertainty. Explicit claim-tagging is pending.
 - ✅ "Verify mode" toggle in settings influences response behaviour.
 
 ### Performance
@@ -543,7 +551,7 @@ All routes require `Authorization: Bearer <supabase_access_token>` unless noted.
 Priority order for the next development session:
 
 ### P0 — Before production traffic
-1. **Cost guardrails** — add per-session token budget; track spend in `agent_runs`; soft-cap with user warning. No spend controls exist today.
+1. **Cost guardrails**. Extend chat's session checks to cover concurrent requests, all paid features and daily spend across sessions.
 2. **Automated RLS tests** — verify cross-user isolation doesn't regress. Currently untested.
 
 ### P1 — Core experience completeness

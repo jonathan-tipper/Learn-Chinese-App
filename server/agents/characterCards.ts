@@ -1,8 +1,10 @@
+import { InferenceError } from "@/lib/inference-error";
+import { recordTextUsage } from "@/server/llm/usage";
 import { z } from "zod";
-import { env, isVeniceEnabled } from "@/lib/env";
+import { env } from "@/lib/env";
 import type { CharacterCard } from "@/lib/types";
 import { getCachedCharacterCard, saveCharacterCard } from "@/server/store";
-import { type TokenUsage, chatComplete, estimateModelCostUsd, parseJsonObject } from "@/server/llm/venice";
+import { chatComplete, zodTextFormat, parseJsonObject } from "@/server/llm/openai";
 
 /**
  * Character card agent: turns a studied hanzi entry into a structured learning card
@@ -41,6 +43,12 @@ const cardSchema = z.object({
   }),
   usageTip: z.string().max(300).default("")
 });
+
+const cardFormat = zodTextFormat(cardSchema.extend({
+  characters: z.array(breakdownSchema.extend({ strokeCount: z.number().int().min(1).max(64).nullable() })).min(1).max(4),
+  commonWords: cardSchema.shape.commonWords.removeDefault(),
+  usageTip: cardSchema.shape.usageTip.removeDefault()
+}), "character_card");
 
 export function isValidCharacterEntry(entry: string) {
   return CJK_ENTRY_RE.test(entry.trim());
@@ -117,17 +125,18 @@ export function normalizeCharacterCard(raw: unknown, entry: string, meta: { gene
   const parsed = cardSchema.parse(coerceCharacterCardPayload(raw));
   const chars = Array.from(entry);
 
-  const characters = chars.map((hanzi, index) => {
-    const match = parsed.characters.find((item) => item.hanzi === hanzi) ?? parsed.characters[index];
+  const characters = chars.map((hanzi) => {
+    const match = parsed.characters.find((item) => item.hanzi === hanzi);
+    if (!match) throw new Error("Missing character in breakdown.");
     return {
       hanzi,
-      pinyin: match?.pinyin.trim() ?? "",
-      meaning: match?.meaning.trim() ?? "",
-      radical: match?.radical.trim() ?? "",
-      radicalMeaning: match?.radicalMeaning.trim() ?? "",
-      components: match?.components.trim() ?? "",
-      mnemonic: match?.mnemonic.trim() ?? "",
-      strokeCount: match?.strokeCount ?? undefined
+      pinyin: match.pinyin.trim(),
+      meaning: match.meaning.trim(),
+      radical: match.radical.trim(),
+      radicalMeaning: match.radicalMeaning.trim(),
+      components: match.components.trim(),
+      mnemonic: match.mnemonic.trim(),
+      strokeCount: match.strokeCount ?? undefined
     };
   });
 
@@ -161,7 +170,7 @@ function buildPrompt(entry: string, hints: { pinyin?: string; english?: string }
   return [
     `Create a learning card for the Mandarin entry: ${entry}${known ? ` (${known})` : ""}.`,
     "Audience: an adult beginner-to-intermediate learner who wants to recognise and remember it.",
-    "For EACH character in the entry give: hanzi, pinyin with tone marks, core meaning, its Kangxi radical and the radical's meaning, a short 'components' explanation of how the parts combine (<=30 words), a vivid mnemonic that links the components to the meaning (<=35 words, concrete imagery, no puns that only work in English spelling), and strokeCount if you are certain (otherwise omit it).",
+    "For EACH character in the entry give: hanzi, pinyin with tone marks, core meaning, its Kangxi radical and the radical's meaning, a short 'components' explanation of how the parts combine (<=30 words), a vivid mnemonic that links the components to the meaning (<=35 words, concrete imagery, no puns that only work in English spelling), and strokeCount if you are certain (otherwise null).",
     "Then give 3-5 commonWords that contain the whole entry (or, for a single character, common words built with it), each with pinyin and English, ordered by frequency.",
     "Give one exampleSentence using the entry: beginner-friendly, <=12 characters, with pinyin and English.",
     "Give a usageTip (<=30 words): register, a collocation, or a mistake learners make.",
@@ -170,7 +179,7 @@ function buildPrompt(entry: string, hints: { pinyin?: string; english?: string }
     JSON.stringify({
       pinyin: "…",
       meaning: "…",
-      characters: [{ hanzi: "…", pinyin: "…", meaning: "…", radical: "…", radicalMeaning: "…", components: "…", mnemonic: "…", strokeCount: 0 }],
+      characters: [{ hanzi: "…", pinyin: "…", meaning: "…", radical: "…", radicalMeaning: "…", components: "…", mnemonic: "…", strokeCount: null }],
       commonWords: [{ hanzi: "…", pinyin: "…", english: "…" }],
       exampleSentence: { hanzi: "…", pinyin: "…", english: "…" },
       usageTip: "…"
@@ -183,14 +192,11 @@ const inFlight = new Map<string, Promise<CharacterCardResult>>();
 export interface CharacterCardResult {
   card: CharacterCard;
   cached: boolean;
-  usage?: TokenUsage;
-  costUsd?: number;
-  model?: string;
 }
 
 export async function getOrCreateCharacterCard(
   rawEntry: string,
-  options: { force?: boolean; pinyin?: string; english?: string; model?: string } = {}
+  options: { userId: string; force?: boolean; pinyin?: string; english?: string; model?: string }
 ): Promise<CharacterCardResult> {
   const entry = rawEntry.trim();
   if (!isValidCharacterEntry(entry)) {
@@ -207,13 +213,9 @@ export async function getOrCreateCharacterCard(
 
   const task = (async () => {
     try {
-      if (!isVeniceEnabled()) {
-        throw new Error("Character cards require the Venice API. Set VENICE_API_KEY.");
-      }
-
       const result = await chatComplete({
-        model: options.model ?? env.veniceComplexModel,
-        json: true,
+        model: options.model ?? env.openaiComplexModel,
+        format: cardFormat,
         temperature: 0.2,
         maxTokens: 1200,
         timeoutMs: 60_000,
@@ -226,20 +228,17 @@ export async function getOrCreateCharacterCard(
         ]
       });
 
+      await recordTextUsage(options.userId, "CharacterCard", result);
       let card: CharacterCard;
       try {
         card = normalizeCharacterCard(parseJsonObject(result.content), entry, { generatedBy: result.model });
-      } catch (error) {
-        console.warn("Character card payload rejected", { entry, model: result.model, sample: result.content.slice(0, 400) });
-        throw error;
+      } catch {
+        throw new InferenceError("The coach returned an invalid character card. Please try again.", 502);
       }
       await saveCharacterCard(card);
       return {
         card,
-        cached: false,
-        usage: result.usage,
-        model: result.model,
-        costUsd: estimateModelCostUsd(result.model, result.usage)
+        cached: false
       };
     } finally {
       inFlight.delete(entry);

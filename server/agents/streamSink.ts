@@ -5,6 +5,7 @@ import type { TutorStructuredResponse } from "@/lib/types";
  * checkpointer, so callbacks are registered out-of-band by run id.
  */
 export interface TutorStreamSink {
+  signal?: AbortSignal;
   onDelta?: (text: string) => void;
   onStructured?: (structured: TutorStructuredResponse) => void;
 }

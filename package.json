@@ -31,6 +31,7 @@
     "clsx": "^2.1.1",
     "lucide-react": "^0.575.0",
     "next": "^16.2.7",
+    "openai": "^7.71.0",
     "pinyin-pro": "^3.29.4",
     "postcss": "^8.5.15",
     "react": "^19.2.7",
@@ -38,6 +39,7 @@
     "tailwind-merge": "^3.6.0",
     "tailwindcss": "^3.4.19",
     "web-push": "^3.6.7",
+    "ws": "^8.22.1",
     "zod": "^3.25.76"
   },
   "devDependencies": {
@@ -45,6 +47,7 @@
     "@types/react": "^19.2.17",
     "@types/react-dom": "^19.2.3",
     "@types/web-push": "^3.6.4",
+    "@types/ws": "^8.18.1",
     "eslint": "^9.39.4",
     "eslint-config-next": "^16.2.7",
     "typescript": "5.5.4",
@@ -55,5 +58,8 @@
     "workbox-core": "7.4.1",
     "workbox-webpack-plugin": "7.4.1",
     "workbox-window": "7.4.1"
+  },
+  "engines": {
+    "node": ">=22"
   }
 }

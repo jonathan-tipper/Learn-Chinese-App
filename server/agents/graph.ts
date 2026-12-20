@@ -1,4 +1,4 @@
-import type { ModelSelectionMode } from "@/lib/venice";
+import type { ModelSelectionMode } from "@/lib/types";
 import {
   type AgentRunSummary,
   type LangGraphOutput,
@@ -71,9 +71,7 @@ async function runFallbackGraph(input: GraphInput): Promise<GraphOutput> {
       ...baseState.nodesExecuted,
       ...tutor.nodesExecuted,
       ...persist.nodesExecuted,
-      ...curated.nodesExecuted,
-      "SafetyQualityGate",
-      "PersistTelemetry"
+      ...curated.nodesExecuted
     ],
     createdReviewCards: persist.createdReviewCards,
     memoriesSaved: curated.memoriesSaved,
@@ -85,7 +83,7 @@ async function runFallbackGraph(input: GraphInput): Promise<GraphOutput> {
 function isLangGraphInfrastructureError(error: unknown) {
   const message = error instanceof Error ? error.message : String(error);
   return /checkpoint|langgraph|graph|postgres|ECONNREFUSED|channel/i.test(message)
-    && !/venice|model|json/i.test(message);
+    && !/openai|model|json/i.test(message);
 }
 
 export async function runTutorGraph(input: GraphInput): Promise<GraphOutput> {

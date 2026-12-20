@@ -1,6 +1,7 @@
+import { InferenceError } from "@/lib/inference-error";
 import { randomUUID } from "crypto";
 import { getUserIdFromRequest } from "@/lib/auth";
-import { isVeniceEnabled } from "@/lib/env";
+import { isOpenAIEnabled } from "@/lib/env";
 import { errorResponse, notFound, parseBody, withRequestContext } from "@/lib/http";
 import { chatSchema } from "@/lib/schemas";
 import type { TutorStructuredResponse } from "@/lib/types";
@@ -68,8 +69,8 @@ const SSE_HEADERS = {
 
 async function chatHandler(request: Request) {
   try {
-    const body = await parseBody(request, chatSchema);
     const userId = await getUserIdFromRequest(request);
+    const body = await parseBody(request, chatSchema);
     const session = await getSessionForUser(userId, body.sessionId);
     if (!session) {
       return notFound("Session not found");
@@ -78,9 +79,8 @@ async function chatHandler(request: Request) {
       return Response.json({ error: "This session has ended. Start a new session to continue.", code: "SESSION_ENDED" }, { status: 409 });
     }
 
-    await appendMessage(body.sessionId, "user", body.message);
-
     const memoryCommand = parseMemoryCommand(body.message);
+    if (memoryCommand) await appendMessage(body.sessionId, "user", body.message);
     if (memoryCommand?.action === "remember") {
       const saved = await addMemory(userId, memoryCommand.key, memoryCommand.value, "preference");
       const answer = `Got it — I’ll remember: ${saved.key} = ${saved.value}.`;
@@ -111,6 +111,10 @@ async function chatHandler(request: Request) {
       }, { status: 429 });
     }
 
+    if (!isOpenAIEnabled()) throw new InferenceError("OpenAI is not configured on this server.", 503);
+    await appendMessage(body.sessionId, "user", body.message);
+
+    const cancellation = new AbortController();
     const runId = randomUUID();
     const started = Date.now();
 
@@ -127,6 +131,7 @@ async function chatHandler(request: Request) {
         };
 
         registerStreamSink(runId, {
+          signal: AbortSignal.any([request.signal, cancellation.signal]),
           onDelta: (content) => safeEnqueue({ type: "delta", content }),
           onStructured: (structured) => safeEnqueue({ type: "structured", structured })
         });
@@ -151,14 +156,18 @@ async function chatHandler(request: Request) {
 
             const tokensUsed = graph.agentRuns.reduce((total, run) => total + run.tokens, 0)
               || estimateTokens(`${body.message}\n${answer}`, 0);
-            const finalBudget = evaluateSessionBudget(budgetConfig, usage.tokens, tokensUsed);
+            const turnCost = graph.agentRuns.reduce((total, run) => total + run.costUsd, 0);
+            const finalBudget = {
+              ...evaluateSessionBudget(budgetConfig, usage.tokens, tokensUsed),
+              estimatedProjectedCostUsd: Number((usage.costEstimate + turnCost).toFixed(6))
+            };
 
             for (const run of graph.agentRuns) {
               await logAgentRun({
                 userId,
                 sessionId: body.sessionId,
                 nodeName: run.nodeName,
-                provider: run.model ? `venice:${run.model}` : isVeniceEnabled() ? "venice" : "local-fallback",
+                provider: run.model ? `openai:${run.model}` : "local",
                 tokens: run.tokens,
                 latencyMs: run.latencyMs,
                 costEstimate: run.costUsd
@@ -176,8 +185,8 @@ async function chatHandler(request: Request) {
               budget: finalBudget
             });
           } catch (error) {
-            const message = error instanceof Error ? error.message : "The coach could not answer right now.";
-            console.error("Chat generation failed", error);
+            const message = error instanceof InferenceError ? error.message : "The coach could not answer right now.";
+            console.error("Chat generation failed", { runId, status: error instanceof InferenceError ? error.status : 500 });
             safeEnqueue({ type: "error", error: message });
           } finally {
             releaseStreamSink(runId);
@@ -193,7 +202,8 @@ async function chatHandler(request: Request) {
         })();
       },
       cancel() {
-        releaseStreamSink(runId);
+        // The tutor may still be loading context. Keep its aborted signal until the run exits.
+        cancellation.abort();
       }
     });
 

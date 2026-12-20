@@ -1,3 +1,4 @@
+import { POST as voiceTts } from "@/app/api/voice/tts/route";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST as chatPost } from "@/app/api/chat/route";
 import { DELETE as memoryDelete } from "@/app/api/memory/delete/route";
@@ -11,7 +12,7 @@ import { POST as sessionStart } from "@/app/api/session/start/route";
 import { POST as srsGrade } from "@/app/api/srs/grade/route";
 import { GET as srsNext } from "@/app/api/srs/next/route";
 import { POST as tonePracticeAttemptsPost } from "@/app/api/tone-practice/attempts/route";
-import { POST as voiceTts } from "@/app/api/voice/tts/route";
+import { installOpenAIMock, mockResponse } from "./helpers/openai-mock";
 import { env } from "@/lib/env";
 import { buildTonePracticeAttempt, TONE_PRACTICE_PROMPTS } from "@/lib/tone-practice";
 import { generateTutorStructuredResponse } from "@/server/agents/tutorModel";
@@ -66,68 +67,22 @@ describe("API smoke", () => {
     resetInMemoryStore();
     process.env.ALLOW_DEV_AUTH_FALLBACK = originalDevAuthFallback;
 
-    (env as { veniceApiKey: string }).veniceApiKey = "test-venice-key";
-    (env as { veniceBaseUrl: string }).veniceBaseUrl = "https://api.venice.ai/api/v1";
-    (env as { veniceSimpleModel: string }).veniceSimpleModel = "zai-org-glm-4.7";
-    (env as { veniceComplexModel: string }).veniceComplexModel = "zai-org-glm-5";
-    (env as { veniceTtsModel: string }).veniceTtsModel = "tts-kokoro";
-    (env as { veniceTtsVoice: string }).veniceTtsVoice = "zf_xiaobei";
-    delete process.env.ELEVENLABS_API_KEY;
-
-    globalThis.fetch = vi.fn(async (input) => {
-      const url = typeof input === "string" ? input : input.url;
-
-      if (url.includes("/chat/completions")) {
-        const structured = {
-          answer: "Here is a concise coaching response.",
-          keyPoints: ["Polite request pattern"],
-          examples: ["我想点一杯茶。 (I want to order a tea.)"],
-          microExercise: "Rewrite with 今天.",
-          grammarPoints: [{
-            title: "想 + verb",
-            explanation: "Use 想 before a verb to express what someone wants to do.",
-            examples: ["我想点一杯茶。"],
-            confidence: "high"
-          }],
-          suggestedReviewItems: ["茶 (chá) - tea"]
-        };
-
-        return new Response(
-          JSON.stringify({
-            choices: [{ message: { content: JSON.stringify(structured) } }]
-          }),
-          {
-            status: 200,
-            headers: { "Content-Type": "application/json" }
-          }
-        );
-      }
-
-      if (url.endsWith("/models")) {
-        return new Response(
-          JSON.stringify({
-            data: [
-              { id: "zai-org-glm-4.7" },
-              { id: "zai-org-glm-5" },
-              { id: "qwen-2.5-72b-instruct" }
-            ]
-          }),
-          {
-            status: 200,
-            headers: { "Content-Type": "application/json" }
-          }
-        );
-      }
-
-      if (url.includes("/audio/speech")) {
-        return new Response(new Uint8Array([1, 2, 3, 4]), {
-          status: 200,
-          headers: { "Content-Type": "audio/mpeg" }
-        });
-      }
-
-      throw new Error(`Unexpected external fetch in test: ${url}`);
-    }) as typeof fetch;
+    (env as { openaiApiKey: string }).openaiApiKey = "test-openai-key";
+    (env as { openaiSimpleModel: string }).openaiSimpleModel = "gpt-6-luna";
+    (env as { openaiComplexModel: string }).openaiComplexModel = "gpt-6.1-terra";
+    installOpenAIMock({ tutor: {
+      answer: "Here is a concise coaching response.",
+      keyPoints: ["Polite request pattern"],
+      examples: ["我想点一杯茶。 (I want to order a tea.)"],
+      microExercise: "Rewrite with 今天.",
+      grammarPoints: [{
+        title: "想 + verb",
+        explanation: "Use 想 before a verb to express what someone wants to do.",
+        examples: ["我想点一杯茶。"],
+        confidence: "high"
+      }],
+      suggestedReviewItems: ["茶 (chá) - tea"]
+    } });
   });
 
   afterEach(() => {
@@ -145,8 +100,8 @@ describe("API smoke", () => {
         timezone: "UTC",
         coachStyle: "friendly",
         minutesPerDay: 10,
-        preferredSimpleModel: "zai-org-glm-4.7",
-        preferredComplexModel: "zai-org-glm-5"
+        preferredSimpleModel: "gpt-6-luna",
+        preferredComplexModel: "gpt-6.1-terra"
       })
     );
     expect(onboardingResponse.status).toBe(200);
@@ -253,7 +208,7 @@ describe("API smoke", () => {
       userId,
       sessionId: session.id,
       nodeName: "TutorResponse",
-      provider: "venice",
+      provider: "openai:gpt-6-luna",
       tokens: 900,
       latencyMs: 25,
       costEstimate: 0.001
@@ -286,8 +241,7 @@ describe("API smoke", () => {
 
   it("skips uncertain grammar signals without failing chat", async () => {
     const session = await createSession(userId, "daily");
-    globalThis.fetch = vi.fn(async () => new Response(JSON.stringify({
-      choices: [{ message: { content: JSON.stringify({
+    installOpenAIMock({ tutor: {
         answer: "Here is a cautious explanation.",
         keyPoints: ["Check the context"],
         examples: ["我喝茶。"],
@@ -297,8 +251,7 @@ describe("API smoke", () => {
           { title: "Maybe a pattern", explanation: "This might be a rule.", confidence: "low" },
           { title: "Missing explanation", confidence: "high" }
         ]
-      }) } }]
-    }), { status: 200, headers: { "Content-Type": "application/json" } })) as typeof fetch;
+    } });
 
     const response = await chatPost(jsonRequest("http://localhost/api/chat", "POST", {
       sessionId: session.id,
@@ -330,78 +283,26 @@ describe("API smoke", () => {
     expect(await listVocabItems(userId)).toHaveLength(1);
   });
 
-  it("falls back to Venice TTS when ElevenLabs is not configured", async () => {
-    const response = await voiceTts(
-      jsonRequest("http://localhost/api/voice/tts", "POST", {
-        text: "你好"
-      })
-    );
-    expect(response.status).toBe(200);
-
-    const data = await response.json();
-    expect(data.provider).toBe("venice");
-    expect(data.format).toBe("audio/mpeg;base64");
-    expect(typeof data.audioBase64).toBe("string");
-  });
-
-  it("returns dynamic Venice model options", async () => {
+  it("returns only supported OpenAI model options", async () => {
     const response = await modelsGet(jsonRequest("http://localhost/api/models", "GET"));
     expect(response.status).toBe(200);
 
     const data = await response.json();
-    expect(Array.isArray(data.models)).toBe(true);
-    expect(data.models).toContain("zai-org-glm-4.7");
-    expect(data.models).toContain("zai-org-glm-5");
-    expect(data.defaults.simple).toBe("zai-org-glm-4.7");
-    expect(data.defaults.complex).toBe("zai-org-glm-5");
+    expect(data.models).toEqual(["gpt-6-luna", "gpt-6.1-terra"]);
+    expect(data.defaults.simple).toBe("gpt-6-luna");
+    expect(data.defaults.complex).toBe("gpt-6.1-terra");
   });
 
-  it("retries tutor generation when Venice returns reasoning without assistant content", async () => {
-    let chatCompletionCalls = 0;
-
-    globalThis.fetch = vi.fn(async (input) => {
-      const url = typeof input === "string" ? input : input.url;
-
-      if (url.includes("/chat/completions")) {
-        chatCompletionCalls += 1;
-
-        if (chatCompletionCalls === 1) {
-          return new Response(
-            JSON.stringify({
-              choices: [{ finish_reason: "stop", message: { content: "", reasoning_content: "Thinking..." } }]
-            }),
-            {
-              status: 200,
-              headers: { "Content-Type": "application/json" }
-            }
-          );
-        }
-
-        return new Response(
-          JSON.stringify({
-            choices: [
-              {
-                message: {
-                  content: JSON.stringify({
-                    answer: "Here is the retry response.",
-                    keyPoints: ["Retry handled"],
-                    examples: ["谢谢。 (Thank you.)"],
-                    microExercise: "Say thank you in Chinese.",
-                    suggestedReviewItems: ["谢谢 (xiè xiè) - thank you"]
-                  })
-                }
-              }
-            ]
-          }),
-          {
-            status: 200,
-            headers: { "Content-Type": "application/json" }
-          }
-        );
-      }
-
-      throw new Error(`Unexpected external fetch in test: ${url}`);
-    }) as typeof fetch;
+  it("retries tutor generation once for malformed JSON", async () => {
+    globalThis.fetch = vi.fn()
+      .mockResolvedValueOnce(Response.json(mockResponse("invalid JSON")))
+      .mockResolvedValueOnce(Response.json(mockResponse(JSON.stringify({
+        answer: "Here is the retry response.",
+        keyPoints: ["Retry handled"],
+        examples: ["谢谢。 (Thank you.)"],
+        microExercise: "Say thank you in Chinese.",
+        suggestedReviewItems: ["谢谢 (xiè xiè) - thank you"]
+      }))));
 
     const structured = await generateTutorStructuredResponse({
       message: "Why does 谢谢 repeat the syllable?",
@@ -412,7 +313,7 @@ describe("API smoke", () => {
     });
 
     expect(structured.answer).toBe("Here is the retry response.");
-    expect(chatCompletionCalls).toBe(2);
+    expect(globalThis.fetch).toHaveBeenCalledTimes(2);
   });
 
   it("requires bearer auth when dev fallback is disabled", async () => {

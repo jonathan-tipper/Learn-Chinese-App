@@ -1,7 +1,6 @@
 import { getUserIdFromRequest } from "@/lib/auth";
 import { badRequest, errorResponse, ok, withRequestContext } from "@/lib/http";
 import { getOrCreateCharacterCard, isValidCharacterEntry } from "@/server/agents/characterCards";
-import { logAgentRun } from "@/server/store";
 
 async function characterCardHandler(request: Request, context: { params: Promise<{ entry: string }> }) {
   try {
@@ -14,21 +13,11 @@ async function characterCardHandler(request: Request, context: { params: Promise
 
     const { searchParams } = new URL(request.url);
     const result = await getOrCreateCharacterCard(entry, {
+      userId,
       force: searchParams.get("refresh") === "1",
       pinyin: searchParams.get("pinyin") ?? undefined,
       english: searchParams.get("english") ?? undefined
     });
-
-    if (!result.cached && result.usage) {
-      await logAgentRun({
-        userId,
-        nodeName: "CharacterCard",
-        provider: result.model ? `venice:${result.model}` : "venice",
-        tokens: result.usage.totalTokens,
-        latencyMs: 0,
-        costEstimate: result.costUsd ?? 0
-      });
-    }
 
     return ok({ card: result.card, cached: result.cached });
   } catch (error) {
