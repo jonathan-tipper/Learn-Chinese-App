@@ -352,7 +352,8 @@ export default function ChatPage() {
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const ttsAudioRef = useRef<HTMLAudioElement | null>(null);
-  const sessionStartedAtRef = useRef<number>(Date.now());
+  // Set when a session starts; never read before then.
+  const sessionStartedAtRef = useRef<number>(0);
 
   const canSend = useMemo(
     () => !!sessionId && input.trim().length > 0 && !isLoading,
