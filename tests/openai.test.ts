@@ -109,11 +109,12 @@ describe("OpenAI provider contract", () => {
     expect(resolveTutorModel({ ...request, selectionMode: "custom", customModel: "gpt-6.1-terra" }).model).toBe("gpt-6.1-terra");
   });
 
-  it("requires bearer auth for paid calls even when a development flag is copied into production", async () => {
-    vi.stubEnv("NODE_ENV", "production");
+  it("refuses paid calls even when a development flag is copied into production", async () => {
     const { fetchMock } = installOpenAIMock();
     const session = await createSession(userId, "daily");
-    expect((await turn(session.id)).status).toBe(401);
+    vi.stubEnv("NODE_ENV", "production");
+    // Without durable storage the readiness check refuses before identity; see deployed-readiness.test.ts.
+    expect((await turn(session.id)).status).toBe(503);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 

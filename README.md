@@ -242,4 +242,10 @@ OpenAI project usage for billing reconciliation.
 - API auth validates bearer tokens via Supabase Auth. Header-based fallback (`x-user-id`/demo user) is local to development and tests. Set `ALLOW_DEV_AUTH_FALLBACK=false` to disable it there.
 - For local UI work without signing in, run with `NEXT_PUBLIC_DEV_AUTH_BYPASS=1` (ignored in production builds); the UI then uses the API's dev fallback demo user. The `.claude/launch.json` entry "Next.js Dev (auth bypass)" does this.
 - Supabase storage is automatically used when required env vars are present.
+- Deployed runs (`VERCEL_ENV=preview` or `production`, or `NODE_ENV=production`) require
+  `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` and a
+  reachable `SUPABASE_DB_SCHEMA`. Without them every API request that needs a learner returns
+  `503 SERVICE_UNAVAILABLE` before any write or model call, and the demo identity and process-memory
+  store are never used. Local development and tests keep both. `GET /api/health` returns only
+  `{ "ready": true | false }`. Failures are logged as `readiness_failed` with a coarse category.
 - If you use a shared Supabase project, add `learn_chinese` (or your configured `SUPABASE_DB_SCHEMA`) to API Exposed Schemas in Supabase settings.
