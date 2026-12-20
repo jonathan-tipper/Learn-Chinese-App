@@ -197,6 +197,8 @@ export interface CharacterCard {
   usageTip: string;
   generatedBy: string;
   generatedAt: string;
+  /** Validation policy the card passed when written; absent on cards cached before R06. */
+  validationVersion?: number;
 }
 
 export interface StudiedEntry {
