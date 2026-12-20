@@ -165,8 +165,8 @@ describe("daily reminders", () => {
     }));
     expect(dry.status).toBe(200);
     const data = await dry.json();
-    expect(data.dryRun).toBe(true);
-    expect(data.candidates.map((candidate: { userId: string }) => candidate.userId)).toEqual([userId]);
+    expect(data).toEqual({ outcome: "dry_run", counts: { considered: 1, eligible: 1, sent: 0, skipped: 0, failed: 0 } });
+    expect(JSON.stringify(data)).not.toContain(userId);
   });
 
   it("stores the reminder hour from onboarding", async () => {

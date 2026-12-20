@@ -133,7 +133,7 @@ SSE events from `/api/chat`: `delta` (answer text), `structured` (full lesson pa
 - `GET /api/plan` (returns today's item; generates when missing or expired) / `POST /api/plan` (replan)
 - `GET /api/characters` (studied entries) / `GET /api/characters/{entry}` (card, `?refresh=1` to regenerate)
 - `GET /api/speaking/prompts` (today's speaking phrases, `?refresh=1` for new ones) / `POST /api/speech/score` (syllable-level scoring, records evidence when `sessionId` is given)
-- `GET|POST /api/push/daily` (called hourly by GitHub Actions; `?dryRun=1` lists who would be nudged)
+- `GET|POST /api/push/daily` (called hourly by GitHub Actions). Returns only `{ outcome, counts: { considered, eligible, sent, skipped, failed } }`. `success`, `no_eligible` and `dry_run` are 200. `push_unconfigured` is 503, and `partial_failure` and `failed` are 502, so the job goes red. `?dryRun=1` counts who would be nudged without sending or marking anyone.
 - `GET /api/srs/next` / `POST /api/srs/grade`
 - `GET /api/memory/list` / `DELETE /api/memory/delete`
 - `GET /api/progress/summary` / `GET /api/progress/continuity` / `GET /api/progress/weekly-recap`

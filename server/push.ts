@@ -12,6 +12,7 @@ export interface PushNotification {
 }
 
 let vapidConfigured = false;
+const PUSH_SEND_TIMEOUT_MS = 10_000;
 
 function ensureVapid() {
   if (!isPushEnabled()) throw new Error("Push notifications are not configured (missing VAPID env vars).");
@@ -33,7 +34,7 @@ export async function sendPushToUser(userId: string, notification: PushNotificat
     .returns<Array<{ endpoint: string; p256dh: string; auth: string }>>();
 
   if (error) throw error;
-  if (!subs || subs.length === 0) return { sent: 0, staleRemoved: 0 };
+  if (!subs || subs.length === 0) return { attempted: 0, sent: 0, staleRemoved: 0 };
 
   const payload = JSON.stringify({
     title: notification.title,
@@ -47,7 +48,11 @@ export async function sendPushToUser(userId: string, notification: PushNotificat
   const staleEndpoints: string[] = [];
   const results = await Promise.allSettled(
     subs.map((sub) =>
-      webpush.sendNotification({ endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } }, payload)
+      webpush.sendNotification(
+        { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
+        payload,
+        { timeout: PUSH_SEND_TIMEOUT_MS }
+      )
     )
   );
 
@@ -67,5 +72,9 @@ export async function sendPushToUser(userId: string, notification: PushNotificat
       .in("endpoint", staleEndpoints);
   }
 
-  return { sent: results.filter((result) => result.status === "fulfilled").length, staleRemoved: staleEndpoints.length };
+  return {
+    attempted: subs.length,
+    sent: results.filter((result) => result.status === "fulfilled").length,
+    staleRemoved: staleEndpoints.length
+  };
 }
