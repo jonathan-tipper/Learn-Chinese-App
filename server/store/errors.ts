@@ -21,3 +21,10 @@ export function warnOnceMissingRelation(name: string, error: unknown) {
   const message = error instanceof Error ? error.message : (error as { message?: string })?.message ?? String(error);
   console.warn(`[store] ${name} unavailable — apply the latest supabase/migrations. (${message})`);
 }
+
+/** 42P10: ON CONFLICT names columns without a matching unique index (migration not yet applied). */
+export function isMissingConflictTargetError(error: unknown) {
+  if (!error || typeof error !== "object") return false;
+  const { code, message } = error as { code?: unknown; message?: unknown };
+  return code === "42P10" || (typeof message === "string" && /no unique or exclusion constraint matching the ON CONFLICT/i.test(message));
+}

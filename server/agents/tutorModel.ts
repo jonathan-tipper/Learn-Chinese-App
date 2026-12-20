@@ -65,12 +65,21 @@ export interface TutorGenerationInput {
   signal?: AbortSignal;
 }
 
+export interface ModelCallUsage {
+  model: string;
+  usage: TokenUsage;
+  latencyMs: number;
+  costUsd: number;
+}
+
 export interface TutorGenerationResult {
   structured: TutorStructuredResponse;
   model: string;
   usage: TokenUsage;
   latencyMs: number;
   costUsd: number;
+  /** Each billable model call in order: a strict retry after malformed JSON is a second attempt. */
+  calls: ModelCallUsage[];
 }
 
 const MAX_HISTORY_MESSAGES = 12;
@@ -274,8 +283,15 @@ export async function generateTutorResponse(input: TutorGenerationInput): Promis
   const started = Date.now();
   const usage: TokenUsage = { promptTokens: 0, cachedTokens: 0, cacheWriteTokens: 0, completionTokens: 0, totalTokens: 0 };
   let modelUsed: string = resolvedModel.model;
+  const calls: ModelCallUsage[] = [];
 
-  function accumulate(result: { usage: TokenUsage; model: string }) {
+  function accumulate(result: { usage: TokenUsage; model: string; latencyMs: number }) {
+    calls.push({
+      model: result.model,
+      usage: { ...result.usage },
+      latencyMs: result.latencyMs,
+      costUsd: estimateModelCostUsd(result.model, result.usage)
+    });
     usage.promptTokens += result.usage.promptTokens;
     usage.cachedTokens += result.usage.cachedTokens;
     usage.cacheWriteTokens += result.usage.cacheWriteTokens;
@@ -331,7 +347,8 @@ export async function generateTutorResponse(input: TutorGenerationInput): Promis
       model: modelUsed,
       usage,
       latencyMs: Date.now() - started,
-      costUsd: estimateModelCostUsd(modelUsed, usage)
+      costUsd: estimateModelCostUsd(modelUsed, usage),
+      calls
     };
   }
 }
