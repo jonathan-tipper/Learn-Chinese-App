@@ -42,7 +42,7 @@ export async function closeStaleSessions(userId: string, now = Date.now()) {
     if (hasActivity && !summarizedOne) {
       const messages = await listSessionMessages(session.id).catch(() => []);
       if (messages.length >= 2) {
-        const result = await summarizeSession({ messages, profile });
+        const result = await summarizeSession({ userId, messages, profile });
         summary = result.summary;
         summaryGenerated = result.generated;
         summarizedOne = true;
@@ -99,7 +99,7 @@ export async function finishSession(input: FinishSessionInput) {
         listSessionMessages(input.sessionId),
         getProfile(input.userId).catch(() => null)
       ]);
-      const result = await summarizeSession({ messages, profile });
+      const result = await summarizeSession({ userId: input.userId, messages, profile });
       summary = result.summary;
       summaryGenerated = result.generated;
       if (result.usage) {

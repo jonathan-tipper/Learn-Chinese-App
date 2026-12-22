@@ -3,6 +3,7 @@ import { randomUUID } from "crypto";
 import { getUserIdFromRequest } from "@/lib/auth";
 import { isOpenAIEnabled } from "@/lib/env";
 import { errorResponse, notFound, parseBody, withRequestContext } from "@/lib/http";
+import { DEFAULT_SIMPLE_MODEL } from "@/lib/models";
 import { chatSchema } from "@/lib/schemas";
 import type { TutorStructuredResponse } from "@/lib/types";
 import {
@@ -10,6 +11,9 @@ import {
   evaluateSessionBudget,
   parseSessionBudgetConfig
 } from "@/lib/session-budget";
+import { maxTextCostMicros } from "@/server/llm/openai";
+import { assertSpendAvailable } from "@/server/llm/spend";
+import { TUTOR_MAX_TOKENS } from "@/server/agents/tutorModel";
 import { runTutorGraph } from "@/server/agents/graph";
 import { registerStreamSink, releaseStreamSink } from "@/server/agents/streamSink";
 import {
@@ -112,6 +116,11 @@ async function chatHandler(request: Request) {
     }
 
     if (!isOpenAIEnabled()) throw new InferenceError("OpenAI is not configured on this server.", 503);
+    // Refuse before saving the message. The tutor call still needs its own atomic reservation.
+    await assertSpendAvailable(
+      { userId, purpose: "ChatAdmission" },
+      maxTextCostMicros(DEFAULT_SIMPLE_MODEL, Buffer.byteLength(body.message), TUTOR_MAX_TOKENS)
+    );
     await appendMessage(body.sessionId, "user", body.message);
 
     const cancellation = new AbortController();
@@ -187,7 +196,7 @@ async function chatHandler(request: Request) {
           } catch (error) {
             const message = error instanceof InferenceError ? error.message : "The coach could not answer right now.";
             console.error("Chat generation failed", { runId, status: error instanceof InferenceError ? error.status : 500 });
-            safeEnqueue({ type: "error", error: message });
+            safeEnqueue({ type: "error", error: message, code: error instanceof InferenceError ? error.code : "INTERNAL_ERROR" });
           } finally {
             releaseStreamSink(runId);
             if (!closed) {

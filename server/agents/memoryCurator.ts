@@ -89,7 +89,7 @@ export function shouldCurateMemories(message: string) {
 
 function buildPrompt(input: CurateMemoriesInput) {
   const existing = input.existing.length
-    ? input.existing.slice(0, 40).map((item) => `- [${item.type}] ${item.key}: ${item.value}`).join("\n")
+    ? input.existing.slice(0, 40).map((item) => `- [${item.type}] ${item.key}: ${item.value}`.slice(0, 500)).join("\n")
     : "(none yet)";
   const profile = input.profile
     ? `goals=${input.profile.goals.join(", ")}; interests=${input.profile.interests.join(", ")}; level=${input.profile.level}`
@@ -125,6 +125,7 @@ export async function curateMemories(input: CurateMemoriesInput): Promise<Curate
 
   try {
     const result = await chatComplete({
+      spend: { userId: input.userId, purpose: "MemoryCurator" },
       model,
       format: memoryFormat,
       temperature: 0.1,

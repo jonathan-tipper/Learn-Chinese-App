@@ -24,6 +24,7 @@ async function generateRecap(userId: string, input: {
   ].filter(Boolean).join("\n");
 
   const result = await chatComplete({
+    spend: { userId, purpose: "WeeklyRecap" },
     model: env.openaiSimpleModel,
     temperature: 0.6,
     maxTokens: 220,

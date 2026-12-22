@@ -3,6 +3,7 @@ import type { MessageRecord, Profile } from "@/lib/types";
 import { type TokenUsage, chatComplete, estimateModelCostUsd } from "@/server/llm/openai";
 
 export interface SummarizeSessionInput {
+  userId: string;
   messages: MessageRecord[];
   profile?: Profile | null;
   model?: string;
@@ -47,6 +48,7 @@ export async function summarizeSession(input: SummarizeSessionInput): Promise<Su
 
   try {
     const result = await chatComplete({
+      spend: { userId: input.userId, purpose: "SessionSummarizer" },
       model: input.model ?? env.openaiSimpleModel,
       temperature: 0.2,
       maxTokens: 140,

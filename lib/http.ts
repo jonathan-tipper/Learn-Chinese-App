@@ -75,9 +75,15 @@ export function withRequestContext<TArgs extends unknown[]>(handler: RouteHandle
   };
 }
 
+const MAX_BODY_BYTES = 64 * 1024;
+
+class PayloadTooLargeError extends Error {}
+
 export async function parseBody<TSchema extends ZodTypeAny>(request: Request, schema: TSchema): Promise<ZodInfer<TSchema>> {
-  const json = await request.json();
-  return schema.parse(json);
+  if (Number(request.headers.get("content-length") ?? 0) > MAX_BODY_BYTES) throw new PayloadTooLargeError();
+  const text = await request.text();
+  if (Buffer.byteLength(text) > MAX_BODY_BYTES) throw new PayloadTooLargeError();
+  return schema.parse(JSON.parse(text));
 }
 
 export function ok(data: unknown, status = 200) {
@@ -98,7 +104,14 @@ export function unauthorized(message = "Unauthorized") {
 
 export function errorResponse(error: unknown) {
   if (error instanceof InferenceError) {
-    return NextResponse.json({ error: error.message, code: "INFERENCE_ERROR" }, { status: error.status });
+    return NextResponse.json(
+      { error: error.message, code: error.code },
+      { status: error.status, headers: error.retryAfterSec ? { "retry-after": String(error.retryAfterSec) } : undefined }
+    );
+  }
+
+  if (error instanceof PayloadTooLargeError) {
+    return NextResponse.json({ error: "That request is too large.", code: "PAYLOAD_TOO_LARGE" }, { status: 413 });
   }
 
   if (error instanceof UnauthorizedError) {

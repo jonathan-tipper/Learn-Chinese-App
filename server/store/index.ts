@@ -15,11 +15,13 @@ import type {
   StudiedEntry
 } from "@/lib/types";
 import type { LearningEventInput } from "@/lib/learning-events";
-import type { EndSessionOptions } from "@/server/store/contracts";
+import type { EndSessionOptions, SpendReservation } from "@/server/store/contracts";
 import { isMissingRelationError, warnOnceMissingRelation } from "@/server/store/errors";
 import type { SrsCardContext } from "@/server/store/srs";
 import { synthesizeTutorResponse } from "@/server/store/inMemory";
 import * as inMemory from "@/server/store/inMemory";
+import * as spendMemory from "@/server/store/spendMemory";
+import * as spendSupabase from "@/server/store/spendSupabase";
 import * as supabase from "@/server/store/supabase";
 
 function shouldUseSupabaseStore() {
@@ -232,6 +234,17 @@ export async function getSessionAgentUsage(userId: string, sessionId: string) {
     }
     throw error;
   }
+}
+
+export async function reserveSpend(input: SpendReservation) {
+  return shouldUseSupabaseStore() ? spendSupabase.reserveSpend(input) : spendMemory.reserveSpend(input);
+}
+
+/** Null means the outcome is unknown: the full reservation is charged. False if already settled. */
+export async function settleSpend(operationKey: string, chargedMicros: number | null) {
+  return shouldUseSupabaseStore()
+    ? spendSupabase.settleSpend(operationKey, chargedMicros)
+    : spendMemory.settleSpend(operationKey, chargedMicros);
 }
 
 export async function saveLearningPlan(plan: LearningPlan) {

@@ -1,4 +1,5 @@
 import { recordTextUsage } from "@/server/llm/usage";
+import { SpendDeniedError } from "@/lib/inference-error";
 import { randomUUID } from "crypto";
 import { z } from "zod";
 import { env, isOpenAIEnabled } from "@/lib/env";
@@ -247,7 +248,7 @@ export interface GeneratedPlanResult {
   generated: boolean;
 }
 
-async function generatePlan(userId: string, context: PlannerContext): Promise<GeneratedPlanResult> {
+async function generatePlan(userId: string, context: PlannerContext, keepOnDenial = false): Promise<GeneratedPlanResult> {
   const inputs: PlannerInputs = {
     level: context.profile?.level,
     goals: context.profile?.goals,
@@ -273,6 +274,7 @@ async function generatePlan(userId: string, context: PlannerContext): Promise<Ge
 
   try {
     const result = await chatComplete({
+      spend: { userId, purpose: "CurriculumPlanner" },
       model: env.openaiComplexModel,
       format: planFormat,
       temperature: 0.4,
@@ -294,6 +296,8 @@ async function generatePlan(userId: string, context: PlannerContext): Promise<Ge
       generated: true
     };
   } catch (error) {
+    // Do not replace a good plan with a template because the allowance ran out.
+    if (keepOnDenial && context.previousPlan && error instanceof SpendDeniedError) throw error;
     console.warn("Planner fell back to template:", error instanceof Error ? error.message : error);
     const fallback = buildFallbackPlan(context);
     return { plan: { ...base, ...fallback, model: "fallback-template" }, generated: false };
@@ -309,7 +313,7 @@ const inFlight = new Map<string, Promise<CurrentPlanResult>>();
  */
 export async function ensureLearningPlan(
   userId: string,
-  options: { force?: boolean } = {}
+  options: { force?: boolean; keepOnDenial?: boolean } = {}
 ): Promise<CurrentPlanResult> {
   const [existing, profile] = await Promise.all([getLatestLearningPlan(userId), getProfile(userId)]);
   const today = localDateString(new Date(), profile?.timezone);
@@ -325,7 +329,7 @@ export async function ensureLearningPlan(
   const task = (async () => {
     try {
       const context = await loadPlannerContext(userId, existing, profile);
-      const result = await generatePlan(userId, context);
+      const result = await generatePlan(userId, context, options.keepOnDenial);
       await saveLearningPlan(result.plan);
       return { ...result, todayDate: context.startDate };
     } finally {

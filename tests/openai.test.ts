@@ -15,6 +15,7 @@ const headers = { "x-user-id": userId, "content-type": "application/json" };
 const originalFetch = globalThis.fetch;
 const originalEnv = { ...env };
 const options = {
+  spend: { userId, purpose: "Test" },
   messages: [{ role: "user" as const, content: "Hello" }],
   model: "gpt-6-luna",
   maxTokens: 100
@@ -49,6 +50,7 @@ describe("OpenAI provider contract", () => {
   it("uses the official Responses endpoint, a server key and strict answer-first JSON", async () => {
     const { calls, fetchMock } = installOpenAIMock();
     const result = await generateTutorResponse({
+      userId,
       message: "Explain 的", verifyMode: true, memoryContext: [],
       modelPreferences: { preferredComplexModel: "retired-model" }
     });
@@ -89,7 +91,7 @@ describe("OpenAI provider contract", () => {
     Object.assign(env, { openaiTerraReasoningEffort: "xhigh" });
     const { calls } = installOpenAIMock();
     for (const customModel of ["gpt-6.1-terra", "gpt-6-luna"]) {
-      await generateTutorResponse({ message: "Tea", memoryContext: [], modelSelectionMode: "custom", customModel });
+      await generateTutorResponse({ userId, message: "Tea", memoryContext: [], modelSelectionMode: "custom", customModel });
     }
     expect(calls[0]).toMatchObject({ model: "gpt-6.1-terra", reasoning: { effort: "xhigh" }, max_output_tokens: 7244 });
     expect(calls[0]).not.toHaveProperty("temperature");
@@ -120,7 +122,7 @@ describe("OpenAI provider contract", () => {
 
   it("does not pass a second malformed response through as a lesson", async () => {
     globalThis.fetch = vi.fn().mockImplementation(() => Promise.resolve(Response.json(mockResponse("bad payload"))));
-    await expect(generateTutorResponse({ message: "Hello", memoryContext: [] })).rejects.toMatchObject({
+    await expect(generateTutorResponse({ userId, message: "Hello", memoryContext: [] })).rejects.toMatchObject({
       name: "InferenceError", status: 502
     });
     expect(globalThis.fetch).toHaveBeenCalledTimes(2);
