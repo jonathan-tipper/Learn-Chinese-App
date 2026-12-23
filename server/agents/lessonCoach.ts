@@ -133,8 +133,6 @@ export async function generateLessonContent(userId: string, brief: LessonBrief, 
   const result = await chatComplete({
     spend: { userId, purpose: "SituationLesson" },
     model,
-    // Measured: "high" had written nothing after 55 seconds. "low" finished in 13 and reads as naturally.
-    effort: "low",
     format: contentFormat,
     temperature: 0.5,
     maxTokens: 3000,

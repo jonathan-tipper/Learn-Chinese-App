@@ -9,7 +9,6 @@ export const env = {
   openaiApiKey: process.env.OPENAI_API_KEY?.trim() ?? "",
   openaiSimpleModel: modelOrDefault(process.env.OPENAI_SIMPLE_MODEL, DEFAULT_SIMPLE_MODEL),
   openaiComplexModel: modelOrDefault(process.env.OPENAI_COMPLEX_MODEL, DEFAULT_COMPLEX_MODEL),
-  openaiTerraReasoningEffort: process.env.OPENAI_TERRA_REASONING_EFFORT?.trim() === "xhigh" ? "xhigh" : "high",
   openaiTtsVoice: process.env.OPENAI_TTS_VOICE?.trim() || "marin",
   vapidPublicKey: process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? "",
   vapidPrivateKey: process.env.VAPID_PRIVATE_KEY ?? "",

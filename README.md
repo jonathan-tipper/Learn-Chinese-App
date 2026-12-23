@@ -81,7 +81,6 @@ Then open the local URL printed by Next.js.
   - `OPENAI_API_KEY` for the Responses and Realtime APIs
   - `OPENAI_SIMPLE_MODEL` defaults to `gpt-6-luna`
   - `OPENAI_COMPLEX_MODEL` defaults to `gpt-6.1-terra`
-  - `OPENAI_TERRA_REASONING_EFFORT` defaults to `high`. Set it to `xhigh` to allow more reasoning on Terra.
   - `OPENAI_TTS_VOICE` defaults to `marin`. Supported voices are in `lib/models.ts`.
 - Chat usage limits
   - `SESSION_BUDGET_ENABLED` (defaults to `true`)
@@ -235,11 +234,11 @@ The catalogue is local and doesn't check project access. Unknown stored IDs and 
 environment defaults fall back to supported models. New unsupported selections return HTTP 400.
 No database migration is needed. Previous usage records, plans and cached cards stay intact.
 
-Luna uses `none` for reasoning effort. Terra uses `high` unless the server selects `xhigh`, except for
-lessons and weekly plans, which use `low`: on 23 December 2026, `high` ran past their time limits and `low` took 10 to 14 seconds.
+Luna uses `none` for reasoning effort. Terra uses `low`. On 23 December 2026, `high`
+ran past a minute and failed for most Chat explanations, lessons and plans. `low` took 5 to 15 seconds.
 The app omits temperature for Terra. Verify mode changes the prompt on both models.
 The [output limit includes reasoning](https://developers.openai.com/api/docs/guides/reasoning).
-The server adds 1,024 tokens at `low`, 4,096 at `high` or 6,144 at `xhigh` to each task's output limit.
+The server adds 1,024 tokens for Terra to each task's output limit.
 These are ceilings. Check latency, completion rate and cost per lesson before increasing effort.
 
 The server sends the relevant learner context, including recent messages and selected memories,

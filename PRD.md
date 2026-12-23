@@ -234,8 +234,7 @@ Deferred. Agents are all within one LangGraph app. A2A interface layer is post-v
 - Fast defaults to `gpt-6-luna` and Deep to `gpt-6.1-terra`. Auto selects a tier by activity.
   Custom and onboarding only accept supported text models. Legacy preferences fall back to the server defaults.
 - Luna handles routine practice with reasoning effort set to `none`. Terra handles grammar,
-  curriculum plans and character analysis with `high` reasoning by default. The server can select
-  `xhigh` with `OPENAI_TERRA_REASONING_EFFORT`. Reasoning counts towards output cost.
+  curriculum plans and character analysis with `low` reasoning, so answers arrive in seconds. Reasoning counts towards output cost.
 - OpenAI Responses streams the tutor answer and generates structured lessons, plans, memory
   candidates, speaking prompts and character cards. Summaries and recaps use plain text.
 - OpenAI Realtime generates speech with `gpt-realtime-2.1-mini`. Playback requires a completed

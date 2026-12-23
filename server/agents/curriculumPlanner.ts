@@ -285,8 +285,6 @@ async function generatePlan(userId: string, context: PlannerContext, keepOnDenia
     const result = await chatComplete({
       spend: { userId, purpose: "CurriculumPlanner" },
       model: env.openaiComplexModel,
-      // Measured: "high" ran past the timeout, so learners got the template instead of their own plan.
-      effort: "low",
       format: planFormat,
       temperature: 0.4,
       maxTokens: 1800,

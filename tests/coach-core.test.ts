@@ -415,7 +415,7 @@ describe("coach core", () => {
       expect(first.card.entry).toBe("茶");
       expect(first.card.characters[0].mnemonic).toContain("tea");
       expect(calls.at(-1)).toMatchObject({
-        model: "gpt-6.1-terra", reasoning: { effort: "high" }, text: { format: { name: "character_card" } }
+        model: "gpt-6.1-terra", reasoning: { effort: "low" }, text: { format: { name: "character_card" } }
       });
 
       const cardCalls = () => calls.filter((call) => JSON.stringify(call.input).includes("Create a learning card")).length;
