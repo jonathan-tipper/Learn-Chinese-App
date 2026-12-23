@@ -131,7 +131,7 @@ SSE events from `/api/chat`: `delta` (answer text), `structured` (full lesson pa
 - `POST /api/session/start` / `POST /api/session/end`
 - `POST /api/chat` (SSE)
 - `GET /api/plan` (returns today's item; generates when missing or expired) / `POST /api/plan` (replan)
-- `GET /api/characters` (studied entries) / `GET /api/characters/{entry}` (card, `?refresh=1` to regenerate)
+- `GET /api/characters` (studied entries) / `GET /api/characters/{entry}` (shared card built from the entry alone; `?refresh=1` rebuilds it for user IDs listed in `CHARACTER_CARD_MAINTAINER_IDS`, otherwise 403)
 - `GET /api/speaking/prompts` (today's speaking phrases, `?refresh=1` for new ones) / `POST /api/speech/score` (syllable-level scoring, records evidence when `sessionId` is given)
 - `GET|POST /api/push/daily` (called hourly by GitHub Actions; `?dryRun=1` lists who would be nudged)
 - `GET /api/srs/next` / `POST /api/srs/grade`

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft, BookOpen, Loader2, RefreshCw, Search, Sparkles, Type } from "lucide-react";
+import { ArrowLeft, BookOpen, Loader2, Search, Sparkles, Type } from "lucide-react";
 import { loadSpeechAudio } from "@/lib/speech-audio";
 import { authedFetch } from "@/lib/authed-fetch";
 import type { CharacterCard, StudiedEntry } from "@/lib/types";
@@ -46,17 +46,12 @@ function CharactersPageContent() {
     })();
   }, []);
 
-  const loadCard = useCallback(async (entry: string, refresh = false) => {
+  const loadCard = useCallback(async (entry: string) => {
     setCardLoading(true);
     setCardError("");
     try {
-      const meta = entries.find((item) => item.entry === entry);
-      const params = new URLSearchParams();
-      if (refresh) params.set("refresh", "1");
-      if (meta?.pinyin) params.set("pinyin", meta.pinyin);
-      if (meta?.english) params.set("english", meta.english);
-      const suffix = params.toString() ? `?${params}` : "";
-      const response = await authedFetch(`/api/characters/${encodeURIComponent(entry)}${suffix}`);
+      // Cards are shared between learners, so they are built from the entry alone.
+      const response = await authedFetch(`/api/characters/${encodeURIComponent(entry)}`);
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {
         setCard(null);
@@ -70,7 +65,7 @@ function CharactersPageContent() {
     } finally {
       setCardLoading(false);
     }
-  }, [entries]);
+  }, []);
 
   useEffect(() => {
     if (!selected) {
@@ -130,10 +125,6 @@ function CharactersPageContent() {
             </Link>
           </Button>
           <div className="flex items-center gap-2">
-            <Button variant="outline" size="sm" onClick={() => void loadCard(selected, true)} disabled={cardLoading}>
-              <RefreshCw className={cn("h-4 w-4", cardLoading && "animate-spin")} />
-              Regenerate
-            </Button>
             <Button variant="outline" size="sm" asChild>
               <Link href="/review">
                 <BookOpen className="h-4 w-4" />

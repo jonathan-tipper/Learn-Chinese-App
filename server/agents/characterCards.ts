@@ -9,40 +9,57 @@ import { chatComplete, zodTextFormat, parseJsonObject } from "@/server/llm/opena
 /**
  * Character card agent: turns a studied hanzi entry into a structured learning card
  * (radicals, components, mnemonic, common words, example). Cards are cached globally
- * because the content is not learner-specific.
+ * because the content is not learner-specific, so a card is shared only after every part
+ * of it has been checked against the canonical entry.
  */
 
 const CJK_ENTRY_RE = /^[一-鿿㐀-䶿]{1,4}$/;
 
+/**
+ * Bump when the checks below change. Cached cards from an older policy are revalidated on
+ * read and treated as unavailable (and rebuilt) if they fail.
+ */
+export const CARD_VALIDATION_VERSION = 2;
+
+/** Required text. Payloads are trimmed before validation, so whitespace-only values are missing. */
+const text = (max: number) => z.string().min(1).max(max);
+
 const breakdownSchema = z.object({
-  hanzi: z.string().min(1).max(2),
-  pinyin: z.string().min(1).max(20),
-  meaning: z.string().min(1).max(120),
-  radical: z.string().min(1).max(12),
-  radicalMeaning: z.string().min(1).max(80),
-  components: z.string().min(1).max(300),
-  mnemonic: z.string().min(1).max(320),
+  hanzi: text(2),
+  pinyin: text(20),
+  meaning: text(120),
+  radical: text(12),
+  radicalMeaning: text(80),
+  components: text(300),
+  mnemonic: text(320),
   strokeCount: z.number().int().min(1).max(64).optional().nullable()
 });
 
 const wordSchema = z.object({
-  hanzi: z.string().min(1).max(12),
-  pinyin: z.string().min(1).max(60),
-  english: z.string().min(1).max(120)
+  hanzi: text(12),
+  pinyin: text(60),
+  english: text(120)
 });
 
 const cardSchema = z.object({
-  pinyin: z.string().min(1).max(60),
-  meaning: z.string().min(1).max(160),
+  pinyin: text(60),
+  meaning: text(160),
   characters: z.array(breakdownSchema).min(1).max(4),
   commonWords: z.array(wordSchema).max(6).default([]),
   exampleSentence: z.object({
-    hanzi: z.string().min(1).max(60),
-    pinyin: z.string().min(1).max(200),
-    english: z.string().min(1).max(200)
+    hanzi: text(60),
+    pinyin: text(200),
+    english: text(200)
   }),
   usageTip: z.string().max(300).default("")
 });
+
+export class CardValidationError extends Error {
+  constructor(reason: string) {
+    super(reason);
+    this.name = "CardValidationError";
+  }
+}
 
 const cardFormat = zodTextFormat(cardSchema.extend({
   characters: z.array(breakdownSchema.extend({ strokeCount: z.number().int().min(1).max(64).nullable() })).min(1).max(4),
@@ -120,14 +137,35 @@ export function coerceCharacterCardPayload(raw: unknown): unknown {
   };
 }
 
-/** Pure: validate and tidy model output into a CharacterCard. */
-export function normalizeCharacterCard(raw: unknown, entry: string, meta: { generatedBy: string; generatedAt?: string }): CharacterCard {
-  const parsed = cardSchema.parse(coerceCharacterCardPayload(raw));
-  const chars = Array.from(entry);
+function trimStrings(value: unknown): unknown {
+  if (typeof value === "string") return value.trim();
+  if (Array.isArray(value)) return value.map(trimStrings);
+  if (value && typeof value === "object") {
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, trimStrings(item)]));
+  }
+  return value;
+}
 
+/** Pure: validate and tidy model output into a CharacterCard. Throws CardValidationError. */
+export function normalizeCharacterCard(raw: unknown, entry: string, meta: { generatedBy: string; generatedAt?: string }): CharacterCard {
+  const result = cardSchema.safeParse(trimStrings(coerceCharacterCardPayload(raw)));
+  if (!result.success) throw new CardValidationError("schema");
+  const parsed = result.data;
+  const chars = Array.from(entry);
+  const glyphs = new Set(chars);
+
+  // A breakdown for a character outside the entry means the model described something else.
+  if (parsed.characters.some((item) => !glyphs.has(item.hanzi))) {
+    throw new CardValidationError("unrelated_breakdown");
+  }
+  if (!parsed.exampleSentence.hanzi.includes(entry)) {
+    throw new CardValidationError("example_mismatch");
+  }
+
+  // Matched by glyph, never by position, so repeated glyphs (妈妈) resolve to the same breakdown.
   const characters = chars.map((hanzi) => {
     const match = parsed.characters.find((item) => item.hanzi === hanzi);
-    if (!match) throw new Error("Missing character in breakdown.");
+    if (!match) throw new CardValidationError("missing_breakdown");
     return {
       hanzi,
       pinyin: match.pinyin.trim(),
@@ -142,7 +180,7 @@ export function normalizeCharacterCard(raw: unknown, entry: string, meta: { gene
 
   const commonWords = parsed.commonWords
     .map((word) => ({ hanzi: word.hanzi.trim(), pinyin: word.pinyin.trim(), english: word.english.trim() }))
-    .filter((word) => word.hanzi && word.hanzi !== entry)
+    .filter((word) => word.hanzi !== entry && word.hanzi.includes(entry))
     .slice(0, 5);
 
   return {
@@ -158,17 +196,36 @@ export function normalizeCharacterCard(raw: unknown, entry: string, meta: { gene
     },
     usageTip: parsed.usageTip.trim(),
     generatedBy: meta.generatedBy,
-    generatedAt: meta.generatedAt ?? new Date().toISOString()
+    generatedAt: meta.generatedAt ?? new Date().toISOString(),
+    validationVersion: CARD_VALIDATION_VERSION
   };
 }
 
-function buildPrompt(entry: string, hints: { pinyin?: string; english?: string }) {
-  const known = [hints.pinyin ? `pinyin seen in the app: ${hints.pinyin}` : "", hints.english ? `gloss seen in the app: ${hints.english}` : ""]
-    .filter(Boolean)
-    .join("; ");
+const filled = (value: unknown) => typeof value === "string" && value.trim().length > 0;
 
+/** Pure: whether a stored card still meets the current policy for this entry. */
+export function isStoredCardValid(card: CharacterCard | null | undefined, entry: string): boolean {
+  if (!card || card.entry !== entry || !filled(card.pinyin) || !filled(card.meaning)) return false;
+  const chars = Array.from(entry);
+  if (!Array.isArray(card.characters) || card.characters.length !== chars.length) return false;
+  const breakdownsMatch = card.characters.every((item, index) =>
+    item?.hanzi === chars[index]
+    && [item.pinyin, item.meaning, item.radical, item.radicalMeaning, item.components, item.mnemonic].every(filled)
+  );
+  if (!breakdownsMatch) return false;
+  const example = card.exampleSentence;
+  if (!example || !filled(example.pinyin) || !filled(example.english) || typeof example.hanzi !== "string" || !example.hanzi.includes(entry)) {
+    return false;
+  }
+  return (card.commonWords ?? []).every((word) =>
+    typeof word?.hanzi === "string" && word.hanzi.includes(entry) && filled(word.pinyin) && filled(word.english)
+  );
+}
+
+/** Built only from the canonical entry: learner hints and glosses never shape shared content. */
+function buildPrompt(entry: string) {
   return [
-    `Create a learning card for the Mandarin entry: ${entry}${known ? ` (${known})` : ""}.`,
+    `Create a learning card for the Mandarin entry: ${entry}.`,
     "Audience: an adult beginner-to-intermediate learner who wants to recognise and remember it.",
     "For EACH character in the entry give: hanzi, pinyin with tone marks, core meaning, its Kangxi radical and the radical's meaning, a short 'components' explanation of how the parts combine (<=30 words), a vivid mnemonic that links the components to the meaning (<=35 words, concrete imagery, no puns that only work in English spelling), and strokeCount if you are certain (otherwise null).",
     "Then give 3-5 commonWords that contain the whole entry (or, for a single character, common words built with it), each with pinyin and English, ordered by frequency.",
@@ -189,23 +246,46 @@ function buildPrompt(entry: string, hints: { pinyin?: string; english?: string }
 
 const inFlight = new Map<string, Promise<CharacterCardResult>>();
 
+export class CardRebuildForbiddenError extends Error {
+  constructor() {
+    super("Only maintainers can rebuild a shared character card.");
+    this.name = "CardRebuildForbiddenError";
+  }
+}
+
 export interface CharacterCardResult {
   card: CharacterCard;
   cached: boolean;
 }
 
+/** Maintainers may rebuild a shared card. Configured by user ID on the server only. */
+export function isCharacterCardMaintainer(userId: string) {
+  return (process.env.CHARACTER_CARD_MAINTAINER_IDS ?? "")
+    .split(",")
+    .map((id) => id.trim().toLowerCase())
+    .filter(Boolean)
+    .includes(userId.toLowerCase());
+}
+
 export async function getOrCreateCharacterCard(
   rawEntry: string,
-  options: { userId: string; force?: boolean; pinyin?: string; english?: string; model?: string }
+  options: { userId: string; rebuild?: boolean; model?: string }
 ): Promise<CharacterCardResult> {
   const entry = rawEntry.trim();
   if (!isValidCharacterEntry(entry)) {
     throw new Error("Character cards are available for entries of 1 to 4 Chinese characters.");
   }
+  if (options.rebuild && !isCharacterCardMaintainer(options.userId)) {
+    throw new CardRebuildForbiddenError();
+  }
 
-  if (!options.force) {
+  if (!options.rebuild) {
     const cached = await getCachedCharacterCard(entry);
-    if (cached) return { card: cached, cached: true };
+    // Current-policy cards are served as stored; older ones must pass the current checks.
+    if (cached && (cached.validationVersion === CARD_VALIDATION_VERSION || isStoredCardValid(cached, entry))) {
+      return { card: cached, cached: true };
+    }
+    if (cached) console.warn(JSON.stringify({ event: "character_card_rejected", reason: "stale_cached_card", version: cached.validationVersion ?? 1 }));
   }
 
   const pending = inFlight.get(entry);
@@ -224,7 +304,7 @@ export async function getOrCreateCharacterCard(
             role: "system",
             content: "You are a meticulous teacher of Chinese characters (汉字) with deep knowledge of radicals, etymology and modern usage. Always return valid JSON."
           },
-          { role: "user", content: buildPrompt(entry, options) }
+          { role: "user", content: buildPrompt(entry) }
         ]
       });
 
@@ -232,7 +312,10 @@ export async function getOrCreateCharacterCard(
       let card: CharacterCard;
       try {
         card = normalizeCharacterCard(parseJsonObject(result.content), entry, { generatedBy: result.model });
-      } catch {
+      } catch (error) {
+        const reason = error instanceof CardValidationError ? error.message : "unparseable";
+        console.warn(JSON.stringify({ event: "character_card_rejected", reason, version: CARD_VALIDATION_VERSION }));
+        // Nothing is written: a previously shared valid card stays in place.
         throw new InferenceError("The coach returned an invalid character card. Please try again.", 502);
       }
       await saveCharacterCard(card);
