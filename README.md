@@ -29,10 +29,16 @@ actually remembers you, plans your week, and streams its answers:
   ("Fill the gap: 请给我一杯＿＿。") and the topic it came up under; legacy malformed cards are
   repaired on read.
 - **Pronunciation coach** — the speaking practice on `/review` now uses phrases generated from
-  today's plan and your own vocabulary, and scores what the browser heard syllable by syllable:
+  today's plan and your own vocabulary, and scores what was heard syllable by syllable:
   a homophone with the wrong tone (买 vs 卖) is flagged as a tone slip, a wrong initial (z vs zh)
   as a sound slip, each with a concrete tip. Repeated slips become weak areas the coach and
   planner see. The tone drill now records its evidence too.
+- **A coach that hears you anywhere** — press the microphone in lessons, Chat or practice and
+  it stops by itself when you do. The recording is transcribed by `gpt-transcribe`, so it works
+  in any browser with a microphone; the browser's own recognition is the backup. Hear yourself
+  next to the coach and compare melodies. Rehearsals can run hands-free.
+- **Tones measured from your voice** — `/tone-practice` tracks your pitch on your device and
+  says which tone it heard. It learns your range first and only gives a verdict when it is sure.
 - **Daily reminder that says something** — pick a reminder hour in onboarding; an hourly
   GitHub Actions cron calls `/api/push/daily`, which pushes today's plan item and due-card count,
   only on days you haven't practised, once per day, in your timezone.
@@ -186,7 +192,7 @@ SSE events from `/api/chat`: `delta` (answer text), `structured` (full lesson pa
 - Chat route streams chunked SSE deltas + final structured payload.
 - Chat and onboarding use the supported OpenAI models and defaults from `GET /api/models`.
 - SRS cards are generated from structured tutor output with dedupe + shared scheduling logic.
-- OpenAI generates the voice for chat, review, characters and tone practice. Speech recognition still runs through the browser’s Web Speech API.
+- OpenAI generates the voice for chat, review, characters and tone practice. Recordings are turned into text by `gpt-transcribe` through `/api/speech/transcribe` ($0.0045 a minute, counted in the spend limit). They are not stored by the app.
 - Review page includes:
   - due-card SRS burst with cloze hints and character deep links
   - speaking practice with plan-driven phrases and syllable-level pronunciation feedback

@@ -6,12 +6,14 @@ import { AnswerBox } from "@/components/lesson/answer-box";
 import { CharacterWriter } from "@/components/lesson/character-writer";
 import { FeedbackCard } from "@/components/lesson/feedback-card";
 import { AudioProblem, Hanzi, LineRow, PlayButtons } from "@/components/lesson/line-text";
+import { SpokenFeedback } from "@/components/spoken-feedback";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { authedFetch } from "@/lib/authed-fetch";
 import { type Lesson, MAX_REHEARSAL_TURNS, checkTyped, listeningOptions } from "@/lib/lesson";
-import type { PronunciationScore, SyllableStatus } from "@/lib/pronunciation";
+import type { PronunciationScore } from "@/lib/pronunciation";
 import type { Speaker } from "@/lib/use-speaker";
+import type { Take } from "@/lib/use-voice-input";
 import { cn } from "@/lib/utils";
 
 export interface StepProps {
@@ -142,17 +144,9 @@ export function ListenStep({ lesson, pinyin, speaker, busy, onDone }: StepProps)
   );
 }
 
-const SYLLABLES: Record<SyllableStatus, string> = {
-  match: "border-jade/50 bg-jade/10",
-  tone: "border-amber-500/60 bg-amber-500/10",
-  sound: "border-destructive/50 bg-destructive/10",
-  missing: "border-dashed text-muted-foreground",
-  extra: "border-dotted text-muted-foreground"
-};
-const SYLLABLE_LABELS: Record<SyllableStatus, string> = { match: "Good", tone: "Tone", sound: "Sound", missing: "Not heard", extra: "Extra" };
 const PASS_SCORE = 80;
 
-type SpokenResult = { passed: boolean; message: string; score?: PronunciationScore };
+type SpokenResult = { passed: boolean; message: string; score?: PronunciationScore; take?: Take };
 
 export function SpeakStep({ lesson, pinyin, speaker, busy, onDone }: StepProps) {
   const { phrases } = lesson.content;
@@ -171,13 +165,13 @@ export function SpeakStep({ lesson, pinyin, speaker, busy, onDone }: StepProps) 
     setResult(next);
   }
 
-  async function answer(text: string, spoken: boolean) {
+  async function answer(text: string, take?: Take) {
     const typed = checkTyped(phrase, text);
-    if (!spoken) {
+    if (!take) {
       record({
         passed: typed === "exact" || typed === "pinyin",
         message: {
-          exact: "That is it.",
+          exact: "Just like that.",
           pinyin: "Try it in characters next time.",
           tones: `Right sounds, but check the tones. You wrote: ${text}`,
           different: `Yours may still work, so compare them. You wrote: ${text}`
@@ -194,9 +188,9 @@ export function SpeakStep({ lesson, pinyin, speaker, busy, onDone }: StepProps) 
       });
       if (!response.ok) throw new Error("Scoring unavailable");
       const score = await response.json() as PronunciationScore;
-      record({ passed: score.score >= PASS_SCORE, message: `Heard: ${text}`, score });
+      record({ passed: score.score >= PASS_SCORE, message: `Heard: ${text}`, score, take });
     } catch {
-      record({ passed: typed === "exact", message: `Heard: ${text}` });
+      record({ passed: typed === "exact", message: `Heard: ${text}`, take });
     } finally {
       setScoring(false);
     }
@@ -221,25 +215,12 @@ export function SpeakStep({ lesson, pinyin, speaker, busy, onDone }: StepProps) 
         ? <Card><CardContent className="p-4"><LineRow line={phrase} note={phrase.note} pinyin={pinyin} speaker={speaker} /></CardContent></Card>
         : <Button variant="outline" size="sm" onClick={() => setRevealed(true)}><Eye />Show me</Button>}
       <AudioProblem speaker={speaker} />
-      <AnswerBox key={index} label={`Your answer: ${phrase.english}`} placeholder="Speak, or type characters or pinyin" submitLabel="Check" busy={scoring} onAnswer={answer} />
+      <AnswerBox key={index} label={`Your answer: ${phrase.english}`} placeholder="Speak, or type characters or pinyin" submitLabel="Check" busy={scoring} onListen={speaker.stop} onAnswer={answer} />
+      <p className="text-xs text-muted-foreground">Your recording is sent to OpenAI to be turned into text. This app does not store it.</p>
       {result && (
         <div role="status" className="space-y-3">
-          <p className="text-sm"><span className="font-semibold">{result.passed ? "Good." : "Not quite."}</span> {result.message}</p>
-          {result.score && (
-            <>
-              <div className="flex flex-wrap gap-2">
-                {result.score.results.map((item, position) => (
-                  <div key={position} className={cn("rounded-md border px-2 py-1 text-center", SYLLABLES[item.status])}>
-                    <div lang="zh-CN" className="hanzi-text text-lg">{(item.target ?? item.heard)?.hanzi}</div>
-                    <div className="text-xs">{(item.target ?? item.heard)?.pinyin}</div>
-                    <div className="text-xs text-muted-foreground">{SYLLABLE_LABELS[item.status]}</div>
-                  </div>
-                ))}
-              </div>
-              {result.score.tips.slice(0, 2).map((tip) => <p key={tip} className="text-sm text-muted-foreground">{tip}</p>)}
-              <p className="text-xs text-muted-foreground">Based on what speech recognition heard, so treat it as a guide.</p>
-            </>
-          )}
+          <p className="text-sm"><span className="font-semibold">{result.passed ? result.take ? "Understood." : "Right." : "Not quite."}</span> {result.message}</p>
+          {result.take && <SpokenFeedback target={phrase.hanzi} score={result.score} take={result.take} />}
         </div>
       )}
       <Button variant={result ? "default" : "ghost"} disabled={busy || scoring} onClick={next}>
@@ -327,6 +308,7 @@ export function WriteStep({ lesson, pinyin, speaker, busy, onDone, act }: StepPr
         submitLabel="Check"
         initial={lesson.writing?.text}
         reviewSpeech
+        lessonId={lesson.id}
         keepText
         busy={busy}
         onAnswer={async (text) => Boolean(await act({ action: "write", text }))}
@@ -353,6 +335,10 @@ export function RehearseStep({ lesson, pinyin, speaker, busy, onDone, act }: Ste
   const [listenOnly, setListenOnly] = useState(false);
   const [shown, setShown] = useState<Set<number>>(new Set());
   const [help, setHelp] = useState(false);
+  const [handsFree, setHandsFree] = useState(false);
+  /** Read when their line ends, which can be after the learner changed their mind. */
+  const handsFreeNow = useRef(false);
+  const [listenKey, setListenKey] = useState(0);
   const opening = content.exchanges[0].heard;
   const partnerLine = rehearsal.turns.at(-1)?.partner ?? opening;
   const exchange = content.exchanges.find((item) => item.heard.hanzi === partnerLine.hanzi);
@@ -365,6 +351,11 @@ export function RehearseStep({ lesson, pinyin, speaker, busy, onDone, act }: Ste
     if (turnCount > 0) end.current?.scrollIntoView({ block: "end" });
   }, [turnCount]);
 
+  /** Say their line. Hands-free, the microphone opens as soon as they finish. */
+  async function partnerSays(text: string, finished = false) {
+    if (await speaker.play(text) && handsFreeNow.current && !finished) setListenKey((key) => key + 1);
+  }
+
   if (!started) {
     return (
       <div className="space-y-5">
@@ -372,7 +363,7 @@ export function RehearseStep({ lesson, pinyin, speaker, busy, onDone, act }: Ste
         <p className="text-sm text-muted-foreground">
           You are talking to: <span className="font-medium text-foreground">{content.partner}</span>. Answer by voice, in characters or in pinyin. If you get stuck, ask for help.
         </p>
-        <Button size="lg" onClick={() => { setStarted(true); void speaker.play(opening.hanzi); }}>Start the rehearsal<ArrowRight /></Button>
+        <Button size="lg" onClick={() => { setStarted(true); void partnerSays(opening.hanzi); }}>Start the rehearsal<ArrowRight /></Button>
       </div>
     );
   }
@@ -406,10 +397,25 @@ export function RehearseStep({ lesson, pinyin, speaker, busy, onDone, act }: Ste
           );
         })}
       </ul>
-      <label className="flex min-h-9 items-center gap-2 text-sm">
-        <input type="checkbox" className="h-4 w-4 accent-current" checked={listenOnly} onChange={(event) => { setListenOnly(event.target.checked); setShown(new Set()); }} />
-        Hide their words, so I have to listen
-      </label>
+      <div className="flex flex-wrap gap-x-5">
+        <label className="flex min-h-9 items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            className="h-4 w-4 accent-current"
+            checked={handsFree}
+            onChange={(event) => {
+              setHandsFree(event.target.checked);
+              handsFreeNow.current = event.target.checked;
+              if (event.target.checked && !rehearsal.finished) void partnerSays(partnerLine.hanzi);
+            }}
+          />
+          Hands-free: listen after they speak
+        </label>
+        <label className="flex min-h-9 items-center gap-2 text-sm">
+          <input type="checkbox" className="h-4 w-4 accent-current" checked={listenOnly} onChange={(event) => { setListenOnly(event.target.checked); setShown(new Set()); }} />
+          Hide their words, so I have to listen
+        </label>
+      </div>
       {scripted && <p className="text-sm text-muted-foreground">Live coaching is unavailable right now, so the other person is following a script.</p>}
       <AudioProblem speaker={speaker} />
       <div className="space-y-3" role="log" aria-label="Conversation">
@@ -436,12 +442,15 @@ export function RehearseStep({ lesson, pinyin, speaker, busy, onDone, act }: Ste
             placeholder="Your reply"
             submitLabel="Reply"
             busy={busy}
+            listenKey={listenKey}
+            lessonId={lesson.id}
+            onListen={speaker.stop}
             onAnswer={async (message) => {
               const updated = await act({ action: "rehearse", turn: rehearsal.turns.length, message });
               const reply = updated?.rehearsal.turns.at(-1)?.partner;
               if (!reply) return false;
               setHelp(false);
-              void speaker.play(reply.hanzi);
+              void partnerSays(reply.hanzi, updated.rehearsal.finished);
               return true;
             }}
           />

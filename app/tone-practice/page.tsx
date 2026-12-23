@@ -6,7 +6,6 @@ import {
   ArrowRight,
   BookOpen,
   CheckCircle2,
-  Headphones,
   Loader2,
   MessageCircle,
   RotateCcw,
@@ -21,15 +20,17 @@ import {
   summarizeTonePracticeAttempts,
   type TonePracticeAttempt
 } from "@/lib/tone-practice";
+import { ToneSpeaking } from "@/components/tone-speaking";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 
 const DRILL_PROMPTS = getTonePracticePrompts(6);
 
-export default function TonePracticePage() {
+function ToneListening() {
   const [currentIndex, setCurrentIndex] = useState(0);
   const [attempts, setAttempts] = useState<TonePracticeAttempt[]>([]);
   const [selectedAnswer, setSelectedAnswer] = useState<string | null>(null);
@@ -149,25 +150,6 @@ export default function TonePracticePage() {
 
   return (
     <div className="space-y-6 animate-fade-in">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div className="space-y-1">
-          <Badge variant="secondary" className="gap-1 text-xs">
-            <Headphones className="h-3 w-3" />
-            Tone contrast drill
-          </Badge>
-          <h1 className="text-2xl font-bold tracking-tight">Tone Minimal Pairs</h1>
-          <p className="text-sm text-muted-foreground">
-            Listen to an AI-generated Mandarin voice and choose the matching tone.
-          </p>
-        </div>
-        <Button variant="outline" size="sm" asChild>
-          <Link href="/review">
-            <BookOpen className="h-4 w-4" />
-            Review cards
-          </Link>
-        </Button>
-      </div>
-
       <div className="space-y-2">
         <div className="flex items-center justify-between text-xs text-muted-foreground">
           <span>{promptPosition} of {DRILL_PROMPTS.length}</span>
@@ -315,6 +297,25 @@ export default function TonePracticePage() {
           </div>
         )
       )}
+    </div>
+  );
+}
+
+export default function TonePracticePage() {
+  return (
+    <div className="space-y-6 animate-fade-in">
+      <div className="space-y-1">
+        <h1 className="text-2xl font-bold tracking-tight">Tones</h1>
+        <p className="text-sm text-muted-foreground">Hear the difference, then check your own voice. The coach’s voice is AI-generated.</p>
+      </div>
+      <Tabs defaultValue="listen">
+        <TabsList>
+          <TabsTrigger value="listen">Listen</TabsTrigger>
+          <TabsTrigger value="speak">Speak</TabsTrigger>
+        </TabsList>
+        <TabsContent value="listen" className="pt-4"><ToneListening /></TabsContent>
+        <TabsContent value="speak" className="pt-4"><ToneSpeaking /></TabsContent>
+      </Tabs>
     </div>
   );
 }
