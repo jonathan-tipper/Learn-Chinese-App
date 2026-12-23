@@ -442,6 +442,14 @@ export function gradeCard(userId: string, cardId: string, grade: SrsGrade) {
 }
 
 export function logAgentRun(run: Omit<AgentRun, "id" | "createdAt">) {
+  // Mirrors the unique (run_id, node_name, attempt) index: a repeated write is a no-op.
+  if (run.runId) {
+    const attempt = run.attempt ?? 1;
+    const duplicate = agentRuns.some((existing) =>
+      existing.runId === run.runId && existing.nodeName === run.nodeName && (existing.attempt ?? 1) === attempt
+    );
+    if (duplicate) return;
+  }
   agentRuns.push({ ...run, id: randomUUID(), createdAt: now() });
 }
 

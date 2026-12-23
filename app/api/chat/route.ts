@@ -154,18 +154,26 @@ async function chatHandler(request: Request) {
             const answer = graph.structured.answer;
             await appendMessage(body.sessionId, "assistant", answer);
 
-            const tokensUsed = graph.agentRuns.reduce((total, run) => total + run.tokens, 0)
-              || estimateTokens(`${body.message}\n${answer}`, 0);
-            const turnCost = graph.agentRuns.reduce((total, run) => total + run.costUsd, 0);
+            // The response and the next turn's admission both use exactly the recorded units.
+            const runs = graph.agentRuns.map((run) => ({ ...run }));
+            if (!runs.some((run) => run.tokens > 0)) {
+              // The provider reported no usage: record an estimate rather than a free turn.
+              const tutorRun = runs.find((run) => run.nodeName === "TutorResponse") ?? runs[0];
+              if (tutorRun) tutorRun.tokens = estimateTokens(`${body.message}\n${answer}`, 0);
+            }
+            const tokensUsed = runs.reduce((total, run) => total + run.tokens, 0);
+            const turnCost = runs.reduce((total, run) => total + run.costUsd, 0);
             const finalBudget = {
               ...evaluateSessionBudget(budgetConfig, usage.tokens, tokensUsed),
               estimatedProjectedCostUsd: Number((usage.costEstimate + turnCost).toFixed(6))
             };
 
-            for (const run of graph.agentRuns) {
+            for (const run of runs) {
               await logAgentRun({
                 userId,
                 sessionId: body.sessionId,
+                runId,
+                attempt: run.attempt,
                 nodeName: run.nodeName,
                 provider: run.model ? `openai:${run.model}` : "local",
                 tokens: run.tokens,

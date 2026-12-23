@@ -119,6 +119,12 @@ export interface AgentRun {
   latencyMs: number;
   costEstimate: number;
   createdAt: string;
+  /**
+   * Immutable identity of one billable attempt: a chat turn's run, the graph node and the
+   * 1-based model call within that node. Persisting the same identity twice records it once.
+   */
+  runId?: string;
+  attempt?: number;
 }
 
 export interface TutorStructuredResponse {

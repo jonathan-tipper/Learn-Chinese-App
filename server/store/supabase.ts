@@ -15,7 +15,7 @@ import type {
   VocabItem
 } from "@/lib/types";
 import type { EndSessionOptions } from "@/server/store/contracts";
-import { isMissingRelationError, warnOnceMissingRelation } from "@/server/store/errors";
+import { isMissingConflictTargetError, isMissingRelationError, warnOnceMissingRelation } from "@/server/store/errors";
 import * as inMemory from "@/server/store/inMemory";
 import { summarizeProgress } from "@/server/store/inMemory";
 import { repairLegacyCard } from "@/server/store/legacyCards";
@@ -1066,8 +1066,21 @@ export async function logAgentRun(run: Omit<AgentRun, "id" | "createdAt">) {
     cost_estimate: run.costEstimate,
     created_at: nowIso()
   };
-  const payload = { ...legacyPayload, provider: run.provider, tokens: run.tokens };
+  const usagePayload = { ...legacyPayload, provider: run.provider, tokens: run.tokens };
 
+  if (run.runId) {
+    // One row per (run, node, attempt): a repeated write of the same attempt is ignored.
+    const { error } = await from(client, "agent_runs").upsert(
+      { ...usagePayload, run_id: run.runId, attempt: run.attempt ?? 1 },
+      { onConflict: "run_id,node_name,attempt", ignoreDuplicates: true }
+    );
+    if (!error) return;
+    // Until migration 20261220000000 is applied, keep recording usage without the identity.
+    if (!isMissingRelationError(error) && !isMissingConflictTargetError(error)) throw error;
+    warnOnceMissingRelation("agent_runs attempt identity", error);
+  }
+
+  const payload = usagePayload;
   const { error } = await from(client, "agent_runs").insert(payload);
   if (!error) return;
 

@@ -46,6 +46,8 @@ export interface LangGraphInput {
 
 export interface AgentRunSummary {
   nodeName: string;
+  /** 1-based model call within the node for this run. */
+  attempt: number;
   model?: string;
   tokens: number;
   costUsd: number;
@@ -185,13 +187,23 @@ export async function runTutorResponseNode(state: TutorStateType) {
     structured: result.structured,
     model: result.model,
     nodesExecuted: ["TutorResponse"],
-    agentRuns: [{
-      nodeName: "TutorResponse",
-      model: result.model,
-      tokens: result.usage.totalTokens,
-      costUsd: result.costUsd,
-      latencyMs: result.latencyMs
-    }]
+    agentRuns: result.calls.length
+      ? result.calls.map((call, index) => ({
+        nodeName: "TutorResponse",
+        attempt: index + 1,
+        model: call.model,
+        tokens: call.usage.totalTokens,
+        costUsd: call.costUsd,
+        latencyMs: call.latencyMs
+      }))
+      : [{
+        nodeName: "TutorResponse",
+        attempt: 1,
+        model: result.model,
+        tokens: result.usage.totalTokens,
+        costUsd: result.costUsd,
+        latencyMs: result.latencyMs
+      }]
   };
 }
 
@@ -214,7 +226,7 @@ export async function runLearningPersistNode(state: TutorStateType) {
   return {
     createdReviewCards: cards.length,
     nodesExecuted: ["SRSExtract"],
-    agentRuns: [{ nodeName: "SRSExtract", tokens: 0, costUsd: 0, latencyMs: Date.now() - started }]
+    agentRuns: [{ nodeName: "SRSExtract", attempt: 1, tokens: 0, costUsd: 0, latencyMs: Date.now() - started }]
   };
 }
 
@@ -236,6 +248,7 @@ export async function runMemoryCuratorNode(state: TutorStateType) {
     agentRuns: result.usage
       ? [{
         nodeName: "MemoryCurator",
+        attempt: 1,
         model: result.model,
         tokens: result.usage.totalTokens,
         costUsd: result.costUsd ?? 0,
