@@ -22,8 +22,9 @@ import {
   Brain
 } from "lucide-react";
 import Link from "next/link";
+import { loadSpeechAudio } from "@/lib/speech-audio";
 import { authedFetch } from "@/lib/authed-fetch";
-import { VENICE_MODEL_OPTIONS } from "@/lib/venice";
+import { DEFAULT_COMPLEX_MODEL, TEXT_MODELS } from "@/lib/models";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
@@ -172,7 +173,7 @@ function TtsButton({
         "shrink-0 flex items-center justify-center h-6 w-6 rounded-full text-muted-foreground hover:text-foreground hover:bg-background transition-colors disabled:opacity-50",
         className
       )}
-      title="Play audio"
+      title="Play AI-generated voice"
     >
       {isLoading
         ? <Loader2 className="h-3 w-3 animate-spin" />
@@ -340,8 +341,8 @@ export default function ChatPage() {
   const [input, setInput] = useState("Teach me how to order tea politely.");
   const [verifyMode, setVerifyMode] = useState(false);
   const [modelSelectionMode, setModelSelectionMode] = useState<"auto" | "simple" | "complex" | "custom">("auto");
-  const [customModel, setCustomModel] = useState("zai-org-glm-5");
-  const [modelOptions, setModelOptions] = useState<string[]>([...VENICE_MODEL_OPTIONS]);
+  const [customModel, setCustomModel] = useState<string>(DEFAULT_COMPLEX_MODEL);
+  const [modelOptions, setModelOptions] = useState<string[]>([...TEXT_MODELS]);
   const [turns, setTurns] = useState<ChatTurn[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [sessionStatus, setSessionStatus] = useState<"idle" | "active" | "ended">("idle");
@@ -371,22 +372,14 @@ export default function ChatPage() {
     setTtsLoadingId(id);
     const chineseOnly = extractChinese(text);
     const payload = chineseOnly
-      ? { text: chineseOnly, speed: 0.85, lang: "zh" }
+      ? { text: chineseOnly, speed: 0.85, lang: "zh" as const }
       : { text, speed: 1.0 };
     try {
-      const response = await authedFetch("/api/voice/tts", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload)
-      });
-      if (!response.ok) return;
-      const data = await response.json() as { audioBase64?: string; format?: string };
-      if (!data.audioBase64) return;
-      const audio = new Audio(`data:audio/mpeg;base64,${data.audioBase64}`);
+      const audio = await loadSpeechAudio(payload);
       ttsAudioRef.current = audio;
       await audio.play();
     } catch {
-      // TTS unavailable — silently skip
+      setStatusMsg("Error: Could not play the AI-generated voice. Try again.");
     } finally {
       setTtsLoadingId(null);
     }
@@ -407,6 +400,7 @@ export default function ChatPage() {
         const data = await response.json();
         if (Array.isArray(data.models) && data.models.length > 0) {
           setModelOptions(data.models);
+          if (data.models.includes(data.defaults?.complex)) setCustomModel(data.defaults.complex);
         }
       } catch {
         // Keep local fallback
@@ -541,15 +535,15 @@ export default function ChatPage() {
         }
       });
 
-      if (streamError && !streamedAnswer && !structured) {
-        setTurns((prev) => prev.slice(0, -1));
+      if (streamError || !structured) {
+        if (!streamedAnswer) setTurns((prev) => prev.slice(0, -1));
         setInput(userMessage);
-        setStatusMsg(`Error: ${streamError}`);
+        setStatusMsg(`Error: ${streamError || "The response was interrupted. Saving could not be confirmed."}`);
         return;
       }
 
       updateLast({
-        assistant: structured ?? emptyStructured(streamedAnswer),
+        assistant: structured,
         createdReviewCards: meta.createdReviewCards,
         memoriesSaved: meta.memoriesSaved,
         model: meta.model
@@ -558,7 +552,7 @@ export default function ChatPage() {
       if (meta.budget?.status === "warn") {
         setStatusMsg("Heads up: this session is close to its usage limit. Consider ending it soon and starting fresh.");
       } else {
-        setStatusMsg(saveToReview ? "Saved to review cards!" : "");
+        setStatusMsg(saveToReview && !meta.createdReviewCards ? "No new cards were added." : "");
       }
     } catch {
       setTurns((prev) => prev.slice(0, -1));
@@ -617,6 +611,7 @@ export default function ChatPage() {
           {/* Settings toggle */}
           <button
             type="button"
+            aria-label="Coach settings"
             onClick={() => setShowSettings((v) => !v)}
             className={cn(
               "flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors",
@@ -669,16 +664,14 @@ export default function ChatPage() {
           </div>
           {modelSelectionMode === "custom" && (
             <div className="flex items-center gap-2">
-              <span className="text-xs text-muted-foreground">Custom model:</span>
-              <input
-                list="venice-model-options"
-                value={customModel}
-                onChange={(e) => setCustomModel(e.target.value)}
-                className="h-7 text-xs px-2 rounded-md border bg-background w-48"
-              />
-              <datalist id="venice-model-options">
-                {modelOptions.map((m) => <option key={m} value={m} />)}
-              </datalist>
+              <Select value={customModel} onValueChange={setCustomModel}>
+                <SelectTrigger aria-label="OpenAI model" className="h-7 text-xs w-48">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {modelOptions.map((model) => <SelectItem key={model} value={model}>{model}</SelectItem>)}
+                </SelectContent>
+              </Select>
             </div>
           )}
         </div>
@@ -702,6 +695,8 @@ export default function ChatPage() {
           </div>
         </div>
       )}
+
+      <p className="px-4 lg:px-8 pt-2 text-xs text-muted-foreground">Audio uses an AI-generated voice.</p>
 
       {/* Conversation area */}
       <div className="flex-1 overflow-y-auto" ref={scrollRef}>
@@ -761,6 +756,7 @@ export default function ChatPage() {
           />
           <Button
             size="icon"
+            aria-label="Send message"
             onClick={() => send()}
             disabled={!canSend}
             className="h-11 w-11 shrink-0 self-end"

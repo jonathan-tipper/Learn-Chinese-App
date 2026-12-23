@@ -1,21 +1,21 @@
+import { InferenceError } from "@/lib/inference-error";
 import { z } from "zod";
 import { env } from "@/lib/env";
 import { normalizeGrammarPointSignals } from "@/lib/grammar-points";
 import { createJsonStringFieldStreamer } from "@/lib/streaming-json";
-import type { Profile, TutorStructuredResponse } from "@/lib/types";
+import type { ModelSelectionMode, Profile, TutorStructuredResponse } from "@/lib/types";
 import {
-  type ModelSelectionMode,
-  type VeniceModelPreferences,
-  resolveVeniceModel
-} from "@/lib/venice";
+  type ModelPreferences,
+  resolveTutorModel
+} from "@/lib/models";
 import {
   type ChatMessage,
   type TokenUsage,
   chatComplete,
   estimateModelCostUsd,
   parseJsonObject,
-  streamChatComplete
-} from "@/server/llm/venice";
+  zodTextFormat
+} from "@/server/llm/openai";
 
 const structuredSchema = z.object({
   answer: z.string().min(1),
@@ -31,6 +31,12 @@ const structuredSchema = z.object({
   })).max(4).default([]),
   topic: z.string().max(60).optional()
 });
+
+// The answer must be the first key for incremental rendering.
+const lessonFormat = zodTextFormat(structuredSchema.extend({
+  grammarPoints: structuredSchema.shape.grammarPoints.removeDefault(),
+  topic: structuredSchema.shape.topic.unwrap()
+}), "mandarin_lesson");
 
 export interface TutorHistoryMessage {
   role: "user" | "assistant";
@@ -53,9 +59,10 @@ export interface TutorGenerationInput {
   verifyMode?: boolean;
   modelSelectionMode?: ModelSelectionMode;
   customModel?: string;
-  modelPreferences?: VeniceModelPreferences;
+  modelPreferences?: ModelPreferences;
   /** Receives answer text as it streams. */
   onDelta?: (text: string) => void;
+  signal?: AbortSignal;
 }
 
 export interface TutorGenerationResult {
@@ -226,12 +233,11 @@ export function buildTutorMessages(input: TutorGenerationInput): ChatMessage[] {
 }
 
 function parseStructured(content: string) {
-  return normalizeStructuredPayload(parseJsonObject(content));
-}
-
-function degradedStructured(content: string): TutorStructuredResponse {
-  const answer = content.replace(/```[\s\S]*?```/g, "").trim().slice(0, 1200) || "Let me give a concise Mandarin explanation.";
-  return normalizeStructuredPayload({ answer, keyPoints: [], examples: [answer], microExercise: "Write one sentence using what you just learned.", suggestedReviewItems: [] });
+  const lesson = parseJsonObject(content);
+  if (typeof lesson?.answer !== "string" || !lesson.answer.trim()) {
+    throw new InferenceError("The coach returned an incomplete lesson. Please try again.", 502);
+  }
+  return normalizeStructuredPayload(lesson);
 }
 
 export async function generateTutorStructuredResponse(input: TutorGenerationInput): Promise<TutorStructuredResponse> {
@@ -245,14 +251,14 @@ export async function generateTutorStructuredResponse(input: TutorGenerationInpu
  * streaming if the first reply is not parseable JSON.
  */
 export async function generateTutorResponse(input: TutorGenerationInput): Promise<TutorGenerationResult> {
-  const resolvedModel = resolveVeniceModel({
+  const resolvedModel = resolveTutorModel({
     message: input.message,
     intent: input.intent,
     selectionMode: input.modelSelectionMode,
     customModel: input.customModel,
     modelPreferences: input.modelPreferences,
-    defaultSimpleModel: env.veniceSimpleModel,
-    defaultComplexModel: env.veniceComplexModel
+    defaultSimpleModel: env.openaiSimpleModel,
+    defaultComplexModel: env.openaiComplexModel
   });
 
   const messages = buildTutorMessages(input);
@@ -260,17 +266,19 @@ export async function generateTutorResponse(input: TutorGenerationInput): Promis
   const baseOptions = {
     model: resolvedModel.model,
     temperature,
-    json: true,
+    format: lessonFormat,
     maxTokens: 1100,
-    reasoning: "none" as const
+    signal: input.signal
   };
 
   const started = Date.now();
-  const usage: TokenUsage = { promptTokens: 0, completionTokens: 0, totalTokens: 0 };
-  let modelUsed = resolvedModel.model;
+  const usage: TokenUsage = { promptTokens: 0, cachedTokens: 0, cacheWriteTokens: 0, completionTokens: 0, totalTokens: 0 };
+  let modelUsed: string = resolvedModel.model;
 
   function accumulate(result: { usage: TokenUsage; model: string }) {
     usage.promptTokens += result.usage.promptTokens;
+    usage.cachedTokens += result.usage.cachedTokens;
+    usage.cacheWriteTokens += result.usage.cacheWriteTokens;
     usage.completionTokens += result.usage.completionTokens;
     usage.totalTokens += result.usage.totalTokens;
     modelUsed = result.model;
@@ -281,7 +289,7 @@ export async function generateTutorResponse(input: TutorGenerationInput): Promis
   try {
     if (input.onDelta) {
       const streamer = createJsonStringFieldStreamer("answer", input.onDelta);
-      const first = await streamChatComplete({ ...baseOptions, messages }, (delta) => streamer.push(delta));
+      const first = await chatComplete({ ...baseOptions, messages }, (delta) => streamer.push(delta));
       accumulate(first);
       firstContent = first.content;
       firstStreamedAnswer = streamer.value;
@@ -314,9 +322,7 @@ export async function generateTutorResponse(input: TutorGenerationInput): Promis
     }
     return finish(structured);
   } catch {
-    const structured = degradedStructured(retry.content || firstContent);
-    if (input.onDelta && !firstStreamedAnswer) input.onDelta(structured.answer);
-    return finish(structured);
+    throw new InferenceError("The coach returned an incomplete lesson. Please try again.", 502);
   }
 
   function finish(structured: TutorStructuredResponse): TutorGenerationResult {

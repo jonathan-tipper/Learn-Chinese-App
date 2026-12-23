@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { TonePracticePrompt } from "@/lib/tone-practice";
-import { DEFAULT_COMPLEX_MODEL, DEFAULT_SIMPLE_MODEL } from "@/lib/venice";
+import { SPEECH_VOICES, TEXT_MODELS } from "@/lib/models";
 
 export const sessionStartSchema = z.object({
   mode: z.enum(["daily", "ask", "quick"])
@@ -32,13 +32,15 @@ export const tonePracticeAttemptsSchema = z.object({
 
 export const chatSchema = z.object({
   sessionId: z.string().uuid(),
-  message: z.string().min(1),
-  intent: z.string().optional(),
+  message: z.string().trim().min(1).max(8000),
+  intent: z.string().max(64).optional(),
   saveToReview: z.boolean().optional(),
   verifyMode: z.boolean().optional(),
   modelSelectionMode: z.enum(["auto", "simple", "complex", "custom"]).default("auto"),
-  customModel: z.string().optional(),
-  planSnippet: z.string().optional()
+  customModel: z.enum(TEXT_MODELS).optional(),
+  planSnippet: z.string().max(1000).optional()
+}).refine((body) => body.modelSelectionMode !== "custom" || !!body.customModel, {
+  path: ["customModel"], message: "Choose a supported OpenAI model."
 });
 
 export const srsGradeSchema = z.object({
@@ -51,9 +53,9 @@ export const memoryDeleteSchema = z.object({
 });
 
 export const ttsSchema = z.object({
-  text: z.string().min(1),
-  voiceId: z.string().optional(),
-  speed: z.number().min(0.5).max(2).optional(),
+  text: z.string().trim().min(1).max(1200),
+  voiceId: z.enum(SPEECH_VOICES).optional(),
+  speed: z.number().min(0.5).max(1.5).optional(),
   lang: z.enum(["zh", "en"]).optional()
 });
 
@@ -64,7 +66,7 @@ export const onboardingSchema = z.object({
   timezone: z.string(),
   coachStyle: z.enum(["strict", "friendly", "playful", "concise"]),
   minutesPerDay: z.number().min(5).max(60),
-  preferredSimpleModel: z.string().default(DEFAULT_SIMPLE_MODEL),
-  preferredComplexModel: z.string().default(DEFAULT_COMPLEX_MODEL),
+  preferredSimpleModel: z.enum(TEXT_MODELS).optional(),
+  preferredComplexModel: z.enum(TEXT_MODELS).optional(),
   reminderHour: z.number().int().min(0).max(23).nullable().optional()
 });

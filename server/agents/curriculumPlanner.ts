@@ -1,6 +1,7 @@
+import { recordTextUsage } from "@/server/llm/usage";
 import { randomUUID } from "crypto";
 import { z } from "zod";
-import { env, isVeniceEnabled } from "@/lib/env";
+import { env, isOpenAIEnabled } from "@/lib/env";
 import type { LearningPlan, LearningPlanItem, PlanModality, Profile, SessionRecord } from "@/lib/types";
 import {
   computeProgressSummary,
@@ -11,7 +12,7 @@ import {
   saveLearningPlan,
   updateLearningPlan
 } from "@/server/store";
-import { type TokenUsage, chatComplete, estimateModelCostUsd, parseJsonObject } from "@/server/llm/venice";
+import { chatComplete, zodTextFormat, parseJsonObject } from "@/server/llm/openai";
 
 /**
  * Curriculum Planner agent.
@@ -40,6 +41,13 @@ const planPayloadSchema = z.object({
   rationale: z.string().max(600).default(""),
   items: z.array(planItemSchema).min(1).max(PLAN_DAYS)
 });
+
+const planFormat = zodTextFormat(z.object({
+  rationale: planPayloadSchema.shape.rationale.removeDefault(),
+  items: z.array(planItemSchema.required().extend({
+    modalities: planItemSchema.shape.modalities.removeDefault()
+  })).length(PLAN_DAYS)
+}), "learning_plan");
 
 export type PlannerInputs = LearningPlan["inputs"];
 
@@ -214,9 +222,8 @@ function buildPlannerPrompt(context: PlannerContext) {
   ].join("\n");
 }
 
-async function loadPlannerContext(userId: string, previousPlan: LearningPlan | null): Promise<PlannerContext> {
-  const [profile, sessions, progress, vocab] = await Promise.all([
-    getProfile(userId),
+async function loadPlannerContext(userId: string, previousPlan: LearningPlan | null, profile: Profile | null): Promise<PlannerContext> {
+  const [sessions, progress, vocab] = await Promise.all([
     listSessionsByUser(userId),
     computeProgressSummary(userId),
     listVocabItems(userId).catch(() => [])
@@ -238,9 +245,6 @@ async function loadPlannerContext(userId: string, previousPlan: LearningPlan | n
 export interface GeneratedPlanResult {
   plan: LearningPlan;
   generated: boolean;
-  usage?: TokenUsage;
-  costUsd?: number;
-  model?: string;
 }
 
 async function generatePlan(userId: string, context: PlannerContext): Promise<GeneratedPlanResult> {
@@ -262,15 +266,15 @@ async function generatePlan(userId: string, context: PlannerContext): Promise<Ge
     inputs
   };
 
-  if (!isVeniceEnabled()) {
+  if (!isOpenAIEnabled()) {
     const fallback = buildFallbackPlan(context);
     return { plan: { ...base, ...fallback, model: "fallback-template" }, generated: false };
   }
 
   try {
     const result = await chatComplete({
-      model: env.veniceComplexModel,
-      json: true,
+      model: env.openaiComplexModel,
+      format: planFormat,
       temperature: 0.4,
       maxTokens: 1800,
       timeoutMs: 60_000,
@@ -283,13 +287,11 @@ async function generatePlan(userId: string, context: PlannerContext): Promise<Ge
       ]
     });
 
+    await recordTextUsage(userId, "CurriculumPlanner", result);
     const normalized = normalizePlanPayload(parseJsonObject(result.content), context);
     return {
       plan: { ...base, ...normalized, model: result.model },
-      generated: true,
-      usage: result.usage,
-      model: result.model,
-      costUsd: estimateModelCostUsd(result.model, result.usage)
+      generated: true
     };
   } catch (error) {
     console.warn("Planner fell back to template:", error instanceof Error ? error.message : error);
@@ -298,7 +300,8 @@ async function generatePlan(userId: string, context: PlannerContext): Promise<Ge
   }
 }
 
-const inFlight = new Map<string, Promise<GeneratedPlanResult | null>>();
+type CurrentPlanResult = GeneratedPlanResult & { todayDate: string };
+const inFlight = new Map<string, Promise<CurrentPlanResult>>();
 
 /**
  * Return the plan covering today, generating a new one when none exists, the week is
@@ -307,13 +310,12 @@ const inFlight = new Map<string, Promise<GeneratedPlanResult | null>>();
 export async function ensureLearningPlan(
   userId: string,
   options: { force?: boolean } = {}
-): Promise<GeneratedPlanResult | null> {
-  const existing = await getLatestLearningPlan(userId);
-  const profile = existing ? null : await getProfile(userId);
+): Promise<CurrentPlanResult> {
+  const [existing, profile] = await Promise.all([getLatestLearningPlan(userId), getProfile(userId)]);
   const today = localDateString(new Date(), profile?.timezone);
 
   if (existing && !options.force && planCoversDate(existing, today)) {
-    return { plan: existing, generated: false };
+    return { plan: existing, generated: false, todayDate: today };
   }
 
   const key = userId;
@@ -322,10 +324,10 @@ export async function ensureLearningPlan(
 
   const task = (async () => {
     try {
-      const context = await loadPlannerContext(userId, existing);
+      const context = await loadPlannerContext(userId, existing, profile);
       const result = await generatePlan(userId, context);
       await saveLearningPlan(result.plan);
-      return result;
+      return { ...result, todayDate: context.startDate };
     } finally {
       inFlight.delete(key);
     }

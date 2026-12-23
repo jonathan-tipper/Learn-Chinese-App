@@ -25,7 +25,7 @@ import { type PronunciationAttempt, normalizePronunciationAttempt } from "@/lib/
 import { normalizeTonePracticeAttempt, type TonePracticeAttempt } from "@/lib/tone-practice";
 import { env } from "@/lib/env";
 import { getSupabaseServiceClient } from "@/lib/supabase";
-import { DEFAULT_COMPLEX_MODEL, DEFAULT_SIMPLE_MODEL } from "@/lib/venice";
+import { modelOrDefault } from "@/lib/models";
 import {
   type SrsCardContext,
   buildAnswerSafeHints,
@@ -288,12 +288,8 @@ function mapProfileRow(data: ProfileRow): Profile {
     timezone: data.timezone,
     coachStyle: data.coach_style,
     minutesPerDay: typeof preferences.minutesPerDay === "number" ? preferences.minutesPerDay : 10,
-    preferredSimpleModel: typeof preferences.preferredSimpleModel === "string"
-      ? preferences.preferredSimpleModel
-      : DEFAULT_SIMPLE_MODEL,
-    preferredComplexModel: typeof preferences.preferredComplexModel === "string"
-      ? preferences.preferredComplexModel
-      : DEFAULT_COMPLEX_MODEL,
+    preferredSimpleModel: modelOrDefault(preferences.preferredSimpleModel, env.openaiSimpleModel),
+    preferredComplexModel: modelOrDefault(preferences.preferredComplexModel, env.openaiComplexModel),
     reminderHour: typeof preferences.reminderHour === "number" ? preferences.reminderHour : null,
     lastReminderDate: typeof preferences.lastReminderDate === "string" ? preferences.lastReminderDate : undefined
   };

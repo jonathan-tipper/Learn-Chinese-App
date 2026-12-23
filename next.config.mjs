@@ -63,6 +63,8 @@ const withPWA = withPWAInit({
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // Bundling breaks its optional native helper ("bufferUtil.mask is not a function"), and with it all speech.
+  serverExternalPackages: ["ws"],
   async headers() {
     return [
       {

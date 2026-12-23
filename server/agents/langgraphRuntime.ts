@@ -1,8 +1,8 @@
-import { Annotation, END, MemorySaver, START, StateGraph } from "@langchain/langgraph";
+import { Annotation, END, MemorySaver, Overwrite, START, StateGraph } from "@langchain/langgraph";
 import { PostgresSaver } from "@langchain/langgraph-checkpoint-postgres";
 import { env } from "@/lib/env";
 import type { MemoryItem, Profile, TutorStructuredResponse } from "@/lib/types";
-import type { ModelSelectionMode } from "@/lib/venice";
+import type { ModelSelectionMode } from "@/lib/types";
 import { getTodayPlanFocus } from "@/server/agents/curriculumPlanner";
 import { curateMemories } from "@/server/agents/memoryCurator";
 import { getStreamSink } from "@/server/agents/streamSink";
@@ -62,7 +62,7 @@ export interface LangGraphOutput {
   model?: string;
 }
 
-const appendReducer = <T>(left: T[] | undefined, right: T[] | undefined) => [...(left ?? []), ...(right ?? [])];
+const appendReducer = <T>(left: T[], right: T[]) => [...left, ...right];
 
 const TutorState = Annotation.Root({
   userId: Annotation<string>(),
@@ -175,6 +175,7 @@ export async function runTutorResponseNode(state: TutorStateType) {
         preferredComplexModel: state.profile.preferredComplexModel
       }
       : undefined,
+    signal: sink?.signal,
     onDelta: sink?.onDelta
   });
 
@@ -301,7 +302,10 @@ export async function runTutorGraphWithLangGraph(input: LangGraphInput): Promise
       saveToReview: input.saveToReview,
       structured: undefined,
       createdReviewCards: 0,
-      memoriesSaved: []
+      memoriesSaved: [],
+      // Only the current turn may contribute to usage and node telemetry.
+      agentRuns: new Overwrite<AgentRunSummary[]>([]),
+      nodesExecuted: new Overwrite<string[]>([])
     },
     {
       configurable: {
@@ -320,7 +324,7 @@ export async function runTutorGraphWithLangGraph(input: LangGraphInput): Promise
   return {
     structured: output.structured,
     memoryContext: output.memoryContext ?? [],
-    nodesExecuted: [...(output.nodesExecuted ?? []), "SafetyQualityGate", "PersistTelemetry"],
+    nodesExecuted: output.nodesExecuted ?? [],
     createdReviewCards: output.createdReviewCards ?? 0,
     memoriesSaved: output.memoriesSaved ?? [],
     agentRuns: output.agentRuns ?? [],

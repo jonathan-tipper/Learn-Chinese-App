@@ -1,10 +1,11 @@
+import { recordTextUsage } from "@/server/llm/usage";
 import { z } from "zod";
-import { env, isVeniceEnabled } from "@/lib/env";
+import { env, isOpenAIEnabled } from "@/lib/env";
 import type { SpeakingPrompt } from "@/lib/pronunciation";
 import type { LearningPlanItem, Profile } from "@/lib/types";
 import { getTodayPlanFocus, localDateString } from "@/server/agents/curriculumPlanner";
 import { getProfile, listVocabItems, updateLearningPlan } from "@/server/store";
-import { chatComplete, parseJsonObject } from "@/server/llm/venice";
+import { chatComplete, zodTextFormat, parseJsonObject } from "@/server/llm/openai";
 
 /**
  * Speaking prompts: short sentences the learner can say aloud today, drawn from today's
@@ -19,6 +20,10 @@ const promptSchema = z.object({
   english: z.string().min(2).max(160)
 });
 
+
+const promptFormat = zodTextFormat(z.object({
+  prompts: z.array(promptSchema).min(1).max(5)
+}), "speaking_prompts");
 
 const CJK_RE = /^[一-鿿㐀-䶿，。！？、]{3,16}$/u;
 
@@ -73,7 +78,7 @@ function buildPrompt(input: { profile: Profile | null; planItem?: LearningPlanIt
 export type { SpeakingPrompt };
 
 export async function getSpeakingPrompts(userId: string, options: { count?: number; force?: boolean } = {}) {
-  const count = Math.min(6, Math.max(2, options.count ?? 4));
+  const count = Math.min(5, Math.max(2, options.count ?? 4));
   const [profile, today] = await Promise.all([getProfile(userId), getTodayPlanFocus(userId).catch(() => null)]);
   const date = localDateString(new Date(), profile?.timezone);
   const cacheKey = `${userId}:${date}`;
@@ -85,7 +90,7 @@ export async function getSpeakingPrompts(userId: string, options: { count?: numb
     if (cached && cached.date === date) return { prompts: cached.prompts, source: cached.prompts[0]?.source ?? "fallback", cached: true };
   }
 
-  if (!isVeniceEnabled()) {
+  if (!isOpenAIEnabled()) {
     return { prompts: FALLBACK_PROMPTS.slice(0, count), source: "fallback" as const, cached: false };
   }
 
@@ -94,8 +99,8 @@ export async function getSpeakingPrompts(userId: string, options: { count?: numb
 
   try {
     const result = await chatComplete({
-      model: env.veniceSimpleModel,
-      json: true,
+      model: env.openaiSimpleModel,
+      format: promptFormat,
       temperature: 0.5,
       maxTokens: 500,
       timeoutMs: 25_000,
@@ -104,6 +109,7 @@ export async function getSpeakingPrompts(userId: string, options: { count?: numb
         { role: "user", content: buildPrompt({ profile, planItem: today?.item, vocab, count }) }
       ]
     });
+    await recordTextUsage(userId, "SpeakingPrompts", result);
     const prompts = normalizeSpeakingPrompts(parseJsonObject(result.content), source);
     if (!prompts.length) throw new Error("No usable prompts");
 

@@ -13,6 +13,7 @@ import {
   Volume2,
   XCircle
 } from "lucide-react";
+import { loadSpeechAudio } from "@/lib/speech-audio";
 import { authedFetch } from "@/lib/authed-fetch";
 import {
   buildTonePracticeAttempt,
@@ -110,16 +111,7 @@ export default function TonePracticePage() {
 
     setTtsState("loading");
     try {
-      const response = await authedFetch("/api/voice/tts", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: currentPrompt.audioText, lang: "zh", speed: 0.85 })
-      });
-
-      if (!response.ok) throw new Error("TTS request failed");
-
-      const data = await response.json();
-      const audio = new Audio(`data:audio/mpeg;base64,${data.audioBase64}`);
+      const audio = await loadSpeechAudio({ text: currentPrompt.audioText, lang: "zh", speed: 0.85 });
       audioRef.current = audio;
       await audio.play();
       setTtsState("idle");
@@ -165,7 +157,7 @@ export default function TonePracticePage() {
           </Badge>
           <h1 className="text-2xl font-bold tracking-tight">Tone Minimal Pairs</h1>
           <p className="text-sm text-muted-foreground">
-            Hear a Mandarin word, choose the matching tone, and get immediate feedback.
+            Listen to an AI-generated Mandarin voice and choose the matching tone.
           </p>
         </div>
         <Button variant="outline" size="sm" asChild>

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST as chatPost } from "@/app/api/chat/route";
 import { GET as planGet, POST as planRegenerate } from "@/app/api/plan/route";
 import { GET as charactersList } from "@/app/api/characters/route";
@@ -31,7 +31,7 @@ import {
   listSessionsByUser
 } from "@/server/store";
 import { resetInMemoryStore } from "@/server/store/inMemory";
-import { characterCardPayload, installVeniceMock, parseSseEvents, plannerPayload, tutorStructured } from "./helpers/venice-mock";
+import { characterCardPayload, installOpenAIMock, parseSseEvents, plannerPayload, tutorStructured } from "./helpers/openai-mock";
 
 const userId = "11111111-1111-4111-8111-111111111111";
 const originalFetch = globalThis.fetch;
@@ -58,14 +58,14 @@ async function saveProfile() {
 describe("coach core", () => {
   beforeEach(() => {
     resetInMemoryStore();
-    (env as { veniceApiKey: string }).veniceApiKey = "test-venice-key";
-    (env as { veniceBaseUrl: string }).veniceBaseUrl = "https://api.venice.ai/api/v1";
-    (env as { veniceSimpleModel: string }).veniceSimpleModel = "zai-org-glm-4.7";
-    (env as { veniceComplexModel: string }).veniceComplexModel = "zai-org-glm-5";
-    installVeniceMock();
+    (env as { openaiApiKey: string }).openaiApiKey = "test-openai-key";
+    (env as { openaiSimpleModel: string }).openaiSimpleModel = "gpt-6-luna";
+    (env as { openaiComplexModel: string }).openaiComplexModel = "gpt-6.1-terra";
+    installOpenAIMock();
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     globalThis.fetch = originalFetch;
   });
 
@@ -172,7 +172,7 @@ describe("coach core", () => {
     });
 
     it("does not call the memory curator for short messages", async () => {
-      const { calls } = installVeniceMock();
+      const { calls } = installOpenAIMock();
       const session = await createSession(userId, "daily");
       const response = await chatPost(jsonRequest("http://localhost/api/chat", "POST", {
         sessionId: session.id,
@@ -181,7 +181,7 @@ describe("coach core", () => {
       }));
       await response.text();
       const curatorCalls = calls.filter((call) =>
-        JSON.stringify(call.messages).includes("long-term memory of a Mandarin coaching app")
+        JSON.stringify(call.input).includes("long-term memory of a Mandarin coaching app")
       );
       expect(curatorCalls).toHaveLength(0);
       expect(await listMemories(userId)).toHaveLength(0);
@@ -223,6 +223,9 @@ describe("coach core", () => {
     });
 
     it("closes abandoned sessions when a new one starts and counts them toward progress", async () => {
+      // This fixture models one day of practice. Keep its 20-minute window away from UTC midnight.
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date("2026-09-06T12:00:00Z"));
       const stale = await createSession(userId, "daily");
       await appendMessage(stale.id, "user", "你好");
       await appendMessage(stale.id, "assistant", "你好！");
@@ -277,18 +280,22 @@ describe("coach core", () => {
     });
 
     it("generates, persists and reuses a plan through the API, and session start uses today's item", async () => {
-      const { calls } = installVeniceMock();
+      const { calls } = installOpenAIMock();
       const onboarding = await saveProfile();
       expect(onboarding.firstWeekPlan[0]).toContain("Focus day 1");
+      expect(calls[0]).toMatchObject({
+        model: "gpt-6.1-terra", reasoning: { effort: "high" }, text: { format: { name: "learning_plan" } }
+      });
+      expect(calls[0]).not.toHaveProperty("temperature");
 
       const first = await (await planGet(jsonRequest("http://localhost/api/plan", "GET"))).json();
       expect(first.plan.items).toHaveLength(7);
       expect(first.today.day).toBe(1);
 
-      const plannerCallsBefore = calls.filter((call) => JSON.stringify(call.messages).includes("Design the next 7 days")).length;
+      const plannerCallsBefore = calls.filter((call) => JSON.stringify(call.input).includes("Design the next 7 days")).length;
       const second = await (await planGet(jsonRequest("http://localhost/api/plan", "GET"))).json();
       expect(second.plan.id).toBe(first.plan.id);
-      const plannerCallsAfter = calls.filter((call) => JSON.stringify(call.messages).includes("Design the next 7 days")).length;
+      const plannerCallsAfter = calls.filter((call) => JSON.stringify(call.input).includes("Design the next 7 days")).length;
       expect(plannerCallsAfter).toBe(plannerCallsBefore);
 
       const start = await (await sessionStart(jsonRequest("http://localhost/api/session/start", "POST", { mode: "daily" }))).json();
@@ -297,6 +304,20 @@ describe("coach core", () => {
       const regenerated = await (await planRegenerate(jsonRequest("http://localhost/api/plan", "POST"))).json();
       expect(regenerated.plan.id).not.toBe(first.plan.id);
       expect(regenerated.generated).toBe(true);
+    });
+
+    it("preserves the weekly plan on a model-only edit without a second paid request", async () => {
+      const { calls } = installOpenAIMock();
+      const original = await saveProfile();
+      const response = await onboardingSave(jsonRequest("http://localhost/api/onboarding/save", "POST", {
+        ...original.profile,
+        preferredComplexModel: "gpt-6-luna"
+      }));
+      expect(response.status).toBe(200);
+      const result = await response.json();
+      expect(result.profile.preferredComplexModel).toBe("gpt-6-luna");
+      expect(result.plan.id).toBe(original.plan.id);
+      expect(calls).toHaveLength(1);
     });
 
     it("marks today's plan item complete after a real session", async () => {
@@ -364,8 +385,18 @@ describe("coach core", () => {
       expect(card.generatedBy).toBe("test-model");
     });
 
+    it("rejects a mismatch instead of caching a breakdown under the wrong character", async () => {
+      const { calls } = installOpenAIMock(); // The synthetic breakdown describes 茶.
+      const params = { params: Promise.resolve({ entry: encodeURIComponent("绿茶") }) };
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const response = await characterCard(jsonRequest("http://localhost/api/characters/绿茶", "GET"), params);
+        expect(response.status).toBe(502);
+      }
+      expect(calls).toHaveLength(2);
+    });
+
     it("lists studied entries and generates then caches a card through the API", async () => {
-      const { calls } = installVeniceMock();
+      const { calls } = installOpenAIMock();
       const session = await createSession(userId, "daily");
       const chat = await chatPost(jsonRequest("http://localhost/api/chat", "POST", {
         sessionId: session.id,
@@ -383,8 +414,11 @@ describe("coach core", () => {
       expect(first.cached).toBe(false);
       expect(first.card.entry).toBe("茶");
       expect(first.card.characters[0].mnemonic).toContain("tea");
+      expect(calls.at(-1)).toMatchObject({
+        model: "gpt-6.1-terra", reasoning: { effort: "high" }, text: { format: { name: "character_card" } }
+      });
 
-      const cardCalls = () => calls.filter((call) => JSON.stringify(call.messages).includes("Create a learning card")).length;
+      const cardCalls = () => calls.filter((call) => JSON.stringify(call.input).includes("Create a learning card")).length;
       const before = cardCalls();
       const second = await (await characterCard(jsonRequest("http://localhost/api/characters/%E8%8C%B6", "GET"), params)).json();
       expect(second.cached).toBe(true);

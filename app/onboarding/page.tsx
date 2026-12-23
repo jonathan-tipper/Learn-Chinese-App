@@ -3,7 +3,9 @@
 import { FormEvent, useEffect, useState } from "react";
 import { CheckCircle2, ChevronLeft, ChevronRight, Loader2, Settings2, Sparkles, Target, User } from "lucide-react";
 import { authedFetch } from "@/lib/authed-fetch";
-import { DEFAULT_COMPLEX_MODEL, DEFAULT_SIMPLE_MODEL, VENICE_MODEL_OPTIONS } from "@/lib/venice";
+import type { Profile } from "@/lib/types";
+import { useAuth } from "@/components/auth-provider";
+import { DEFAULT_COMPLEX_MODEL, DEFAULT_SIMPLE_MODEL, TEXT_MODELS, modelOrDefault } from "@/lib/models";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -57,11 +59,17 @@ const REMINDER_OPTIONS = [
 ];
 
 export default function OnboardingPage() {
+  const { user } = useAuth();
+  return <ProfileForm key={user?.id ?? "local"} />;
+}
+
+function ProfileForm() {
+  const [loadState, setLoadState] = useState<"loading" | "ready" | "error">("loading");
   const [step, setStep] = useState(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [result, setResult] = useState<{ profile: unknown; firstWeekPlan: string[] } | null>(null);
   const [error, setError] = useState("");
-  const [modelOptions, setModelOptions] = useState<string[]>([...VENICE_MODEL_OPTIONS]);
+  const [modelOptions, setModelOptions] = useState<string[]>([...TEXT_MODELS]);
 
   const [form, setForm] = useState<FormData>({
     goals: "travel, work",
@@ -76,19 +84,50 @@ export default function OnboardingPage() {
   });
 
   useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
     void (async () => {
       try {
-        const response = await authedFetch("/api/models");
-        if (!response.ok) return;
-        const data = await response.json();
-        if (Array.isArray(data.models) && data.models.length > 0) {
-          setModelOptions(data.models);
-        }
+        const [models, saved] = await Promise.all([
+          authedFetch("/api/models", { signal }),
+          authedFetch("/api/profile", { signal })
+        ]);
+        if (!models.ok || !saved.ok) throw new Error("Profile unavailable");
+        const { defaults, models: options } = await models.json();
+        const { profile }: { profile: Profile | null } = await saved.json();
+        if (signal.aborted) return;
+        setModelOptions(options);
+        setForm((prev) => ({
+          ...prev,
+          ...(profile && {
+            goals: profile.goals.join(", "),
+            interests: profile.interests.join(", "),
+            level: profile.level,
+            timezone: profile.timezone,
+            coachStyle: profile.coachStyle,
+            minutesPerDay: String(profile.minutesPerDay),
+            reminderHour: profile.reminderHour == null ? "off" : String(profile.reminderHour)
+          }),
+          preferredSimpleModel: modelOrDefault(profile?.preferredSimpleModel, defaults.simple),
+          preferredComplexModel: modelOrDefault(profile?.preferredComplexModel, defaults.complex)
+        }));
+        setLoadState("ready");
       } catch {
-        // Keep local fallback model list if the models endpoint fails.
+        if (!signal.aborted) setLoadState("error");
       }
     })();
+    return () => controller.abort();
   }, []);
+
+  if (loadState === "loading") return <p role="status">Loading your profile…</p>;
+  if (loadState === "error") {
+    return (
+      <div className="space-y-4">
+        <p role="alert">Could not load your saved settings.</p>
+        <Button onClick={() => window.location.reload()}>Try again</Button>
+      </div>
+    );
+  }
 
   function updateForm(key: keyof FormData, value: string) {
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -96,6 +135,7 @@ export default function OnboardingPage() {
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (step !== STEPS.length - 1 || isSubmitting) return;
     setIsSubmitting(true);
     setError("");
 
@@ -356,7 +396,7 @@ export default function OnboardingPage() {
           <Card>
             <CardHeader>
               <CardTitle className="text-base">Advanced settings</CardTitle>
-              <CardDescription>Choose which AI models power your coach. Leave as-is if unsure.</CardDescription>
+              <CardDescription>Choose the OpenAI models for your tutor. The defaults work for most learners.</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="space-y-2">
@@ -412,6 +452,7 @@ export default function OnboardingPage() {
           )}
           {step < STEPS.length - 1 ? (
             <Button
+              key="continue"
               type="button"
               onClick={() => setStep((s) => s + 1)}
               className="flex-1"
@@ -421,7 +462,7 @@ export default function OnboardingPage() {
               <ChevronRight className="h-4 w-4" />
             </Button>
           ) : (
-            <Button type="submit" className="flex-1" disabled={isSubmitting}>
+            <Button key="save" type="submit" className="flex-1" disabled={isSubmitting}>
               {isSubmitting ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
               ) : (

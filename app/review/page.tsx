@@ -16,6 +16,7 @@ import {
   Volume2,
   XCircle
 } from "lucide-react";
+import { loadSpeechAudio } from "@/lib/speech-audio";
 import { authedFetch } from "@/lib/authed-fetch";
 import type { PronunciationScore, SpeakingPrompt, SyllableStatus } from "@/lib/pronunciation";
 import { drainQueue, enqueueGrade } from "@/lib/srs-queue";
@@ -187,15 +188,7 @@ export default function ReviewPage() {
     }
     setTtsLoadingId(cardId);
     try {
-      const response = await authedFetch("/api/voice/tts", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        // Chinese text must go to the Chinese-capable voice.
-        body: JSON.stringify(CJK_RE.test(text) ? { text, speed: 0.85, lang: "zh" } : { text, speed: 0.85 })
-      });
-      if (!response.ok) throw new Error("TTS request failed");
-      const data = await response.json();
-      const audio = new Audio(`data:audio/mpeg;base64,${data.audioBase64}`);
+      const audio = await loadSpeechAudio({ text, lang: CJK_RE.test(text) ? "zh" : "en", speed: 0.85 });
       ttsAudioRef.current = audio;
       await audio.play();
     } catch {
@@ -483,7 +476,7 @@ export default function ReviewPage() {
       <div className="space-y-1">
         <h1 className="text-2xl font-bold tracking-tight">Quick Practice</h1>
         <p className="text-sm text-muted-foreground">
-          2-minute spaced repetition — review what&apos;s due today.
+          Review today&apos;s cards in 2 minutes. Audio uses an AI-generated voice.
         </p>
       </div>
 

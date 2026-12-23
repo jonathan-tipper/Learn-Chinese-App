@@ -51,9 +51,9 @@ export async function closeStaleSessions(userId: string, now = Date.now()) {
             userId,
             sessionId: session.id,
             nodeName: "SessionSummarizer",
-            provider: "venice",
+            provider: `openai:${result.model}`,
             tokens: result.usage.totalTokens,
-            latencyMs: 0,
+            latencyMs: result.latencyMs ?? 0,
             costEstimate: result.costUsd ?? 0
           });
         }
@@ -107,9 +107,9 @@ export async function finishSession(input: FinishSessionInput) {
           userId: input.userId,
           sessionId: input.sessionId,
           nodeName: "SessionSummarizer",
-          provider: "venice",
+          provider: `openai:${result.model}`,
           tokens: result.usage.totalTokens,
-          latencyMs: 0,
+          latencyMs: result.latencyMs ?? 0,
           costEstimate: result.costUsd ?? 0
         });
       }

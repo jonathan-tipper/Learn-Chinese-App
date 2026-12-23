@@ -9,7 +9,7 @@ import { buildReminderMessage, collectReminderCandidates, localHour } from "@/se
 import { normalizeSpeakingPrompts } from "@/server/agents/speakingPrompts";
 import { appendMessage, createSession, getProfile, saveProfile } from "@/server/store";
 import { resetInMemoryStore } from "@/server/store/inMemory";
-import { installVeniceMock } from "./helpers/venice-mock";
+import { installOpenAIMock } from "./helpers/openai-mock";
 
 const userId = "11111111-1111-4111-8111-111111111111";
 const originalFetch = globalThis.fetch;
@@ -35,10 +35,9 @@ const baseProfile = {
 describe("speaking practice", () => {
   beforeEach(() => {
     resetInMemoryStore();
-    (env as { veniceApiKey: string }).veniceApiKey = "test-venice-key";
-    (env as { veniceBaseUrl: string }).veniceBaseUrl = "https://api.venice.ai/api/v1";
-    (env as { veniceSimpleModel: string }).veniceSimpleModel = "zai-org-glm-4.7";
-    (env as { veniceComplexModel: string }).veniceComplexModel = "zai-org-glm-5";
+    (env as { openaiApiKey: string }).openaiApiKey = "test-openai-key";
+    (env as { openaiSimpleModel: string }).openaiSimpleModel = "gpt-6-luna";
+    (env as { openaiComplexModel: string }).openaiComplexModel = "gpt-6.1-terra";
   });
 
   afterEach(() => {
@@ -46,7 +45,7 @@ describe("speaking practice", () => {
   });
 
   it("scores a spoken attempt, records it against the session and surfaces weak areas after repeats", async () => {
-    installVeniceMock();
+    installOpenAIMock();
     const session = await createSession(userId, "quick");
 
     const first = await (await speechScore(jsonRequest("http://localhost/api/speech/score", "POST", {
@@ -88,13 +87,13 @@ describe("speaking practice", () => {
   });
 
   it("serves fallback prompts without a model and caches generated ones per day", async () => {
-    (env as { veniceApiKey: string }).veniceApiKey = "";
+    (env as { openaiApiKey: string }).openaiApiKey = "";
     const fallback = await (await speakingPrompts(jsonRequest("http://localhost/api/speaking/prompts", "GET"))).json();
     expect(fallback.source).toBe("fallback");
     expect(fallback.prompts.length).toBeGreaterThan(1);
 
-    (env as { veniceApiKey: string }).veniceApiKey = "test-venice-key";
-    const { calls } = installVeniceMock({
+    (env as { openaiApiKey: string }).openaiApiKey = "test-openai-key";
+    const { calls } = installOpenAIMock({
       tutor: { prompts: [{ hanzi: "请给我一杯茶。", pinyin: "Qǐng gěi wǒ yì bēi chá.", english: "Please give me a cup of tea." }] }
     });
     const generated = await (await speakingPrompts(jsonRequest("http://localhost/api/speaking/prompts", "GET"))).json();
@@ -102,7 +101,7 @@ describe("speaking practice", () => {
     expect(generated.prompts[0].hanzi).toBe("请给我一杯茶。");
     const again = await (await speakingPrompts(jsonRequest("http://localhost/api/speaking/prompts", "GET"))).json();
     expect(again.cached).toBe(true);
-    expect(calls.filter((call) => JSON.stringify(call.messages).includes("speaking practice"))).toHaveLength(1);
+    expect(calls.filter((call) => JSON.stringify(call.input).includes("speaking practice"))).toHaveLength(1);
   });
 });
 

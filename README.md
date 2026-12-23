@@ -5,7 +5,7 @@ actually remembers you, plans your week, and streams its answers:
 
 - **Streaming tutor with real conversation memory** — the answer streams token by token
   while the structured lesson (key points, examples, exercise, review items) is still being
-  generated from the same model call. The tutor now sees the full conversation so far, your
+  generated from the same model call. The tutor sees up to 12 previous messages, your
   coach style, level, goals, long-term memories, weak areas, review load and today's plan.
 - **Memory Curator agent** — after each turn a cheap model call extracts durable facts about
   you (life context, goals, struggles) into long-term memory. No more `remember x: y`
@@ -30,9 +30,8 @@ actually remembers you, plans your week, and streams its answers:
 - **Daily reminder that says something** — pick a reminder hour in onboarding; an hourly
   GitHub Actions cron calls `/api/push/daily`, which pushes today's plan item and due-card count,
   only on days you haven't practised, once per day, in your timezone.
-- **One LLM client** (`server/llm/venice.ts`) with streaming, real token usage, per-model cost
-  estimates, and Venice-specific fixes (thinking disabled by default, no injected system
-  prompt, recovery when answers land in `reasoning_content`).
+- **OpenAI inference** uses one server-side project key. The tutor streams the answer while
+  the rest of the lesson is generated. Speech playback uses the same key.
 
 The PRD-defined v0.1 scope is still all here:
 
@@ -40,14 +39,18 @@ The PRD-defined v0.1 scope is still all here:
 - API routes for sessions, onboarding, chat, SRS, memory, progress, and TTS
 - Storage adapter with Supabase persistence (fallback to in-memory when env is missing)
 - Graph runtime with memory/profile/session context loading
-- Venice LLM integration for all tutor text reasoning
+- OpenAI Responses for text and Realtime for speech
 - Supabase SQL migrations with RLS policy drafts
 - UI pages for onboarding, chat, memory transparency, review, and progress
 
 ## Local run
 
+Use Node.js 22 or newer. If you already have `.env.local`, add the variables you need to it.
+For a new checkout, copy `.env.example` to `.env.local`. Configure Supabase and add
+`OPENAI_API_KEY` for live inference. Keep the key out of Git and all `NEXT_PUBLIC_*` variables.
+
 ```bash
-npm install
+npm ci
 npm run dev
 ```
 
@@ -55,32 +58,26 @@ Then open the local URL printed by Next.js.
 
 ## Environment
 
-Copy `.env.example` to `.env.local` and fill the values you need:
-
 - Supabase:
   - `NEXT_PUBLIC_SUPABASE_URL`
   - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
   - `SUPABASE_SERVICE_ROLE_KEY`
   - `SUPABASE_DB_SCHEMA` (optional, defaults to `learn_chinese`)
-  - `ALLOW_DEV_AUTH_FALLBACK` (optional, defaults to `true` outside production and `false` in production)
+  - `ALLOW_DEV_AUTH_FALLBACK` (defaults to `true` in development, always disabled in production)
   - `LANGGRAPH_POSTGRES_URL` (optional, for LangGraph checkpoint persistence in Postgres)
-- Venice (required):
-  - `VENICE_API_KEY`
-  - `VENICE_BASE_URL`
-  - `VENICE_SIMPLE_MODEL`
-  - `VENICE_COMPLEX_MODEL`
-  - `VENICE_TTS_MODEL` (audio fallback)
-  - `VENICE_TTS_VOICE` (audio fallback)
+- OpenAI (server only)
+  - `OPENAI_API_KEY` for the Responses and Realtime APIs
+  - `OPENAI_SIMPLE_MODEL` defaults to `gpt-6-luna`
+  - `OPENAI_COMPLEX_MODEL` defaults to `gpt-6.1-terra`
+  - `OPENAI_TERRA_REASONING_EFFORT` defaults to `high`. Set it to `xhigh` to allow more reasoning on Terra.
+  - `OPENAI_TTS_VOICE` defaults to `marin`. Supported voices are in `lib/models.ts`.
+- Chat usage limits
   - `SESSION_BUDGET_ENABLED` (defaults to `true`)
   - `SESSION_BUDGET_MAX_TOKENS` (defaults to `12000` estimated tokens per session)
   - `SESSION_BUDGET_WARNING_RATIO` (defaults to `0.8`)
   - `SESSION_BUDGET_ESTIMATED_USD_PER_1K_TOKENS` (defaults to `0.001`; an estimate, not billing data)
 - Reminders:
   - `CRON_SECRET` (bearer token expected by `/api/push/daily`; the hourly schedule lives in `.github/workflows/daily-reminders.yml` because Vercel Hobby crons are daily-only — set the same value as a GitHub Actions secret)
-- ElevenLabs (primary TTS provider):
-  - `ELEVENLABS_API_KEY`
-  - `ELEVENLABS_VOICE_ID`
-  - `ELEVENLABS_MODEL_ID`
 
 ## Authentication setup
 
@@ -154,9 +151,9 @@ SSE events from `/api/chat`: `delta` (answer text), `structured` (full lesson pa
 - Verify mode can be toggled in chat to append explicit uncertainty guidance.
 - Home page shows an evening streak-safe nudge if no session was completed today.
 - Chat route streams chunked SSE deltas + final structured payload.
-- Chat/onboarding model pickers load options dynamically from Venice `/models` via `GET /api/models`.
+- Chat and onboarding use the supported OpenAI models and defaults from `GET /api/models`.
 - SRS cards are generated from structured tutor output with dedupe + shared scheduling logic.
-- TTS uses ElevenLabs first, then falls back to Venice audio if ElevenLabs is not configured.
+- OpenAI generates the voice for chat, review, characters and tone practice. Speech recognition still runs through the browser’s Web Speech API.
 - Review page includes:
   - due-card SRS burst with cloze hints and character deep links
   - speaking practice with plan-driven phrases and syllable-level pronunciation feedback
@@ -184,18 +181,65 @@ npm test
 npm run build
 ```
 
-## Model choice
+## OpenAI setup and rollout
 
-All text calls go through Venice. Measured in September 2026 for a ~600-token structured tutor
-reply with thinking disabled: `qwen3-235b-a22b-instruct-2507` ≈14s and cheapest with reliable
-JSON; `zai-org-glm-4.7` ≈14s; `zai-org-glm-5` ≈22s with the strongest explanations. Reasoning
-is disabled for every tutoring call because it doubled latency and often returned the answer in
-`reasoning_content`. Swap models with `VENICE_SIMPLE_MODEL` / `VENICE_COMPLEX_MODEL` or per user
-in onboarding; pricing for cost estimates lives in `server/llm/venice.ts`.
+| Use | Default model | Implementation |
+| --- | --- | --- |
+| Fast tutor, routine conversation, memory extraction, summaries, speaking prompts, recaps | [GPT-6 Luna](https://developers.openai.com/api/docs/models/gpt-6-luna) | `server/llm/openai.ts` |
+| Deep tutor, grammar explanations, curriculum planning, character cards | [GPT-6.1 Terra](https://developers.openai.com/api/docs/models/gpt-6.1-terra) | `server/llm/openai.ts` |
+| Spoken examples and drills | [GPT-Realtime-2.1 mini](https://developers.openai.com/api/docs/models/gpt-realtime-2.1-mini) | `server/llm/speech.ts` |
+
+Auto uses keywords and message length. Explicit grammar questions in English or Mandarin
+take precedence over requests for examples or pinyin. Learner preferences apply to the tutor. Fast and
+Deep can each use either supported text model. Custom selects one of those models for chat.
+The catalogue is local and doesn't check project access. Unknown stored IDs and unsupported
+environment defaults fall back to supported models. New unsupported selections return HTTP 400.
+No database migration is needed. Previous usage records, plans and cached cards stay intact.
+
+Luna uses `none` for reasoning effort. Terra uses `high` unless the server selects `xhigh`.
+The app omits temperature for Terra. Verify mode changes the prompt on both models.
+The [output limit includes reasoning](https://developers.openai.com/api/docs/guides/reasoning).
+The server adds 4,096 tokens at `high` or 6,144 at `xhigh` to each task's output limit.
+These are ceilings. Check latency, completion rate and cost per lesson before increasing effort.
+
+The server sends the relevant learner context, including recent messages and selected memories,
+to OpenAI. Text requests use `store: false`, with [Structured Outputs](https://developers.openai.com/api/docs/guides/structured-outputs)
+for lessons, plans, memories, character cards and speaking prompts. The app still persists learning
+data. Review the project's [data controls](https://developers.openai.com/api/docs/guides/your-data)
+before enabling real learners.
+
+For [speech playback](https://developers.openai.com/api/docs/guides/text-to-speech), the server opens
+a [Realtime WebSocket](https://developers.openai.com/api/docs/guides/realtime-conversations) per request.
+It checks the output transcript against the supplied phrase and returns a mono 24 kHz WAV. Long
+phrases can hit the 30-second request timeout or 60-second audio limit. A transcript match cannot
+verify pronunciation. Microphone audio isn't sent to OpenAI by this integration.
+
+Without a key, ordinary chat, uncached character cards and voice playback return HTTP 503.
+Explicit remember/forget commands and existing cards still work. Plans, summaries, speaking
+prompts and recaps have local fallbacks. The app never retries through a second provider.
+
+### Deployment checks
+
+1. Set `OPENAI_API_KEY` in the target Vercel environment, then redeploy. Use a project with access
+   to the selected text models and Realtime. Restart the dev server after local configuration changes.
+2. Sign in with a test account. Confirm that Continue reaches Advanced without saving. Save a profile
+   and check the generated plan. Run a Fast vocabulary question and a Deep grammar question. Confirm
+   the answer streams, the lesson finishes, review cards appear and the session summary persists.
+3. Request a new character card, refresh the speaking prompts and play 买 and 卖. Check the tones by
+   ear, then inspect `agent_runs` for `openai:<model>` and compare with project usage. These checks
+   incur API charges. The automated test suite uses synthetic responses.
+4. Retire obsolete provider credentials after the rollback window. This version ignores them.
+
+Per-model USD estimates use standard token prices, including [cache reads and default 30-minute
+writes](https://developers.openai.com/api/docs/guides/prompt-caching). Output usage already
+includes reasoning tokens. The chat guard
+estimates the next turn before running it. A turn may overshoot, and separate requests such as
+speech and planning sit outside the session limit. Failed calls may still incur charges. Use
+OpenAI project usage for billing reconciliation.
 
 ## Notes
 
-- API auth validates bearer tokens via Supabase Auth. Header-based fallback (`x-user-id`/demo user) is only enabled when `ALLOW_DEV_AUTH_FALLBACK=true`.
+- API auth validates bearer tokens via Supabase Auth. Header-based fallback (`x-user-id`/demo user) is local to development and tests. Set `ALLOW_DEV_AUTH_FALLBACK=false` to disable it there.
 - For local UI work without signing in, run with `NEXT_PUBLIC_DEV_AUTH_BYPASS=1` (ignored in production builds); the UI then uses the API's dev fallback demo user. The `.claude/launch.json` entry "Next.js Dev (auth bypass)" does this.
 - Supabase storage is automatically used when required env vars are present.
 - If you use a shared Supabase project, add `learn_chinese` (or your configured `SUPABASE_DB_SCHEMA`) to API Exposed Schemas in Supabase settings.

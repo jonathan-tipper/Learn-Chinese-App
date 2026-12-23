@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, BookOpen, Loader2, RefreshCw, Search, Sparkles, Type } from "lucide-react";
+import { loadSpeechAudio } from "@/lib/speech-audio";
 import { authedFetch } from "@/lib/authed-fetch";
 import type { CharacterCard, StudiedEntry } from "@/lib/types";
 import { Badge } from "@/components/ui/badge";
@@ -26,6 +27,7 @@ function CharactersPageContent() {
   const [card, setCard] = useState<CharacterCard | null>(null);
   const [cardLoading, setCardLoading] = useState(false);
   const [cardError, setCardError] = useState("");
+  const [audioError, setAudioError] = useState(false);
   const [ttsId, setTtsId] = useState<string | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
@@ -93,20 +95,13 @@ function CharactersPageContent() {
       audioRef.current = null;
     }
     setTtsId(id);
+    setAudioError(false);
     try {
-      const response = await authedFetch("/api/voice/tts", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text, lang: "zh", speed: 0.85 })
-      });
-      if (!response.ok) return;
-      const data = await response.json() as { audioBase64?: string };
-      if (!data.audioBase64) return;
-      const audio = new Audio(`data:audio/mpeg;base64,${data.audioBase64}`);
+      const audio = await loadSpeechAudio({ text, lang: "zh", speed: 0.85 });
       audioRef.current = audio;
       await audio.play();
     } catch {
-      // audio is optional
+      setAudioError(true);
     } finally {
       setTtsId(null);
     }
@@ -148,6 +143,8 @@ function CharactersPageContent() {
           </div>
         </div>
 
+        <p className="text-xs text-muted-foreground">Audio uses an AI-generated voice.</p>
+        {audioError && <p role="alert" className="text-sm text-destructive">Could not play audio. Try again.</p>}
         {cardLoading && !card ? (
           <Card>
             <CardContent className="flex flex-col items-center gap-3 p-10 text-center">
