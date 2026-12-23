@@ -141,6 +141,7 @@ function parseSessionMetrics(value: unknown): SessionMetrics {
     pronunciationAttempts: Array.isArray(metrics.pronunciationAttempts)
       ? metrics.pronunciationAttempts
       : undefined,
+    lessonSteps: typeof metrics.lessonSteps === "number" ? metrics.lessonSteps : undefined,
     messageCount: typeof metrics.messageCount === "number" ? metrics.messageCount : undefined,
     lastActivityAt: typeof metrics.lastActivityAt === "string" ? metrics.lastActivityAt : undefined,
     autoClosed: metrics.autoClosed === true ? true : undefined,
@@ -494,7 +495,7 @@ export async function listOpenSessions(userId: string) {
   return (data ?? []).map(mapSession);
 }
 
-async function touchSessionActivity(sessionId: string, activityAt: string) {
+async function touchSessionActivity(sessionId: string, activityAt: string, count: "messageCount" | "lessonSteps" = "messageCount") {
   const client = getSupabaseServiceClient();
   const { data: existing, error: selectError } = await client
     .schema(env.supabaseDbSchema)
@@ -513,13 +514,17 @@ async function touchSessionActivity(sessionId: string, activityAt: string) {
     .update({
       metrics_json: {
         ...metrics,
-        messageCount: (metrics.messageCount ?? 0) + 1,
+        [count]: (metrics[count] ?? 0) + 1,
         lastActivityAt: activityAt
       }
     })
     .eq("id", sessionId);
 
   if (error) throw error;
+}
+
+export async function recordLessonStep(sessionId: string) {
+  await touchSessionActivity(sessionId, nowIso(), "lessonSteps");
 }
 
 export async function appendMessage(sessionId: string, role: MessageRecord["role"], content: string) {

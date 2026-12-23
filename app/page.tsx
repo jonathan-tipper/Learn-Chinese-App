@@ -2,12 +2,15 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { MessageCircle, BookOpen, ChevronRight, Flame, Clock, Sparkles, Headphones, CalendarDays, Target, CheckCircle2 } from "lucide-react";
+import { ArrowRight, BookOpen, CalendarDays, CheckCircle2, ChevronRight, Clock, Compass, Flame, Headphones, Loader2, MessageCircle, Target, Type } from "lucide-react";
+import { ReflectCard } from "@/components/lesson/reflect-card";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { authedFetch } from "@/lib/authed-fetch";
+import { LESSON_STEPS } from "@/lib/lesson";
 import type { LearningPlanItem } from "@/lib/types";
+import { countdown, useLessons } from "@/lib/use-lessons";
 
 const GREETINGS = [
   { zh: "早上好", pinyin: "Zǎoshang hǎo", en: "Good morning" },
@@ -88,6 +91,16 @@ export default function HomePage() {
     })();
   }, []);
 
+  const { overview, starting, error: lessonError, start, reload } = useLessons();
+  const daily = overview?.daily ?? null;
+  // A ready-made lesson stands in when the planned one cannot be written, so do not promise the plan's.
+  const focus = (daily ? !daily.topicId : overview?.customAvailable) ? todayPlan : null;
+  // Soonest first. The store lists newest first.
+  const upcoming = overview?.situations
+    .filter((lesson) => (lesson.daysUntil ?? -1) >= 0)
+    .sort((a, b) => a.daysUntil! - b.daysUntil!)[0];
+  const waiting = overview?.situations.find((lesson) => (lesson.daysUntil ?? 0) < 0 && !lesson.reflected);
+
   const greeting = GREETINGS[greetingIdx];
   const continuityLoaded = continuity !== (undefined as unknown as Continuity);
 
@@ -95,84 +108,82 @@ export default function HomePage() {
     <div className="space-y-8 animate-fade-in">
       {/* Hero greeting */}
       <div className="space-y-2">
-        <div className="flex items-center gap-2 mb-3">
-          <Badge variant="secondary" className="text-xs gap-1">
-            <Sparkles className="h-3 w-3" />
-            Daily session ready
-          </Badge>
-        </div>
         <h1 className="text-4xl font-bold tracking-tight">
           <span className="hanzi">{greeting.zh}</span>
         </h1>
         <p className="text-muted-foreground">
           <span className="font-medium text-foreground">{greeting.pinyin}</span>
-          {" — "}
-          {greeting.en}. Ready to practice Mandarin today?
+          {", "}
+          {greeting.en.toLowerCase()}.
         </p>
       </div>
 
-      {/* Today's plan */}
+      {/* Today's lesson */}
       <Card className="border-foreground/15">
-        <CardContent className="p-5">
-          {todayPlan === undefined ? (
+        <CardContent className="space-y-4 p-5">
+          {todayPlan === undefined || (!overview && !lessonError) ? (
             <div className="animate-pulse space-y-2">
               <div className="h-3 w-24 rounded bg-muted" />
-              <div className="h-5 w-64 rounded bg-muted" />
+              <div className="h-5 w-64 max-w-full rounded bg-muted" />
               <div className="h-4 w-full rounded bg-muted" />
             </div>
-          ) : todayPlan ? (
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-              <div className="space-y-2 min-w-0">
-                <div className="flex items-center gap-2">
-                  <CalendarDays className="h-4 w-4 text-muted-foreground" />
-                  <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                    Today · Day {todayPlan.day} of your week
-                  </span>
-                  {todayPlan.status === "completed" && (
-                    <Badge variant="jade" className="gap-1 text-[10px]">
-                      <CheckCircle2 className="h-3 w-3" />
-                      Done
-                    </Badge>
-                  )}
-                </div>
-                <h2 className="text-lg font-semibold leading-tight">{todayPlan.title}</h2>
-                <div className="flex items-start gap-2 text-sm">
-                  <Target className="h-4 w-4 mt-0.5 shrink-0 text-jade" />
-                  <span>{todayPlan.canDo}</span>
-                </div>
-                <p className="text-sm text-muted-foreground leading-relaxed">{todayPlan.lessonFocus}</p>
-              </div>
-              <div className="flex shrink-0 flex-col gap-2 sm:items-end">
-                <Button asChild size="sm">
-                  <Link href="/chat">
-                    <MessageCircle className="h-4 w-4" />
-                    {todayPlan.status === "completed" ? "Practise more" : "Start today's session"}
-                  </Link>
-                </Button>
-                <Link href="/plan" className="text-xs text-muted-foreground hover:text-foreground">
-                  See the whole week →
-                </Link>
-              </div>
-            </div>
           ) : (
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div className="space-y-1">
-                <div className="flex items-center gap-2">
-                  <CalendarDays className="h-4 w-4 text-muted-foreground" />
-                  <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Your week</span>
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+              <div className="min-w-0 space-y-2">
+                <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+                  <CalendarDays className="h-4 w-4" />
+                  <span>Today’s lesson{todayPlan ? `, day ${todayPlan.day} of your week` : ""}</span>
+                  {daily?.completed && <Badge variant="jade" className="gap-1 text-xs"><CheckCircle2 className="h-3 w-3" />Done</Badge>}
                 </div>
-                <p className="text-sm text-muted-foreground">
-                  Your coach plans a 7-day path from your goals and progress. Open the plan to generate this week&apos;s.
+                <h2 className="text-lg font-semibold leading-tight">{daily?.title ?? focus?.title ?? "Practise a real situation"}</h2>
+                {focus && (
+                  <p className="flex items-start gap-2 text-sm">
+                    <Target className="mt-0.5 h-4 w-4 shrink-0 text-jade" />
+                    <span>{focus.canDo}</span>
+                  </p>
+                )}
+                <p className="text-sm leading-relaxed text-muted-foreground">
+                  {daily && !daily.completed && daily.stepsDone > 0
+                    ? `${daily.stepsDone} of ${LESSON_STEPS.length} steps done. Pick up where you stopped.`
+                    : "Listen, speak, read and write, then rehearse the conversation."}
                 </p>
               </div>
-              <Button asChild size="sm" variant="outline">
-                <Link href="/plan">
-                  <CalendarDays className="h-4 w-4" />
-                  Build my week
-                </Link>
-              </Button>
+              <div className="flex shrink-0 flex-col items-start gap-2 sm:items-end">
+                {daily ? (
+                  <Button asChild>
+                    <Link href={`/lesson/${daily.id}`}>{daily.completed ? "See your results" : daily.stepsDone ? "Carry on" : "Start"}<ArrowRight /></Link>
+                  </Button>
+                ) : (
+                  <Button disabled={Boolean(starting)} onClick={() => void start("today")}>
+                    {starting === "today" ? <Loader2 className="animate-spin" /> : <ArrowRight />}
+                    {starting === "today" ? "Getting it ready…" : "Start"}
+                  </Button>
+                )}
+                <Link href="/plan" className="inline-flex min-h-9 items-center text-sm text-muted-foreground hover:text-foreground">{todayPlan ? "See the whole week" : "Plan my week"}</Link>
+              </div>
             </div>
           )}
+          {lessonError && <p role="alert" className="text-sm text-destructive">{lessonError}</p>}
+        </CardContent>
+      </Card>
+
+      {waiting && <ReflectCard lesson={waiting} onSaved={() => void reload()} />}
+
+      {/* Real situations */}
+      <Card>
+        <CardContent className="p-0">
+          <Link href={upcoming ? `/lesson/${upcoming.id}` : "/prepare"} className="flex items-center gap-4 p-5">
+            <Compass className="h-5 w-5 shrink-0 text-crimson" />
+            <span className="min-w-0 flex-1">
+              <span className="block font-semibold">{upcoming ? `${upcoming.title}, ${countdown(upcoming.daysUntil!)}` : "Got something coming up?"}</span>
+              <span className="block text-sm text-muted-foreground">
+                {upcoming
+                  ? upcoming.completed ? "Rehearse it once more before the day." : `${upcoming.stepsDone} of ${LESSON_STEPS.length} steps done.`
+                  : "Prepare for a real conversation: a doctor, a dinner, an interview."}
+              </span>
+            </span>
+            <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+          </Link>
         </CardContent>
       </Card>
 
@@ -186,15 +197,12 @@ export default function HomePage() {
               </div>
               <div className="flex-1 min-w-0 space-y-1">
                 <div className="flex items-center gap-1.5">
-                  <h2 className="font-semibold text-foreground">Daily Session</h2>
+                  <h2 className="font-semibold text-foreground">Chat</h2>
                   <ChevronRight className="h-4 w-4 text-muted-foreground group-hover:translate-x-0.5 transition-transform" />
                 </div>
                 <p className="text-sm text-muted-foreground leading-relaxed">
-                  Guided conversation with your AI Mandarin coach.
+                  Ask anything, or just talk with your coach.
                 </p>
-                <Badge variant="secondary" className="text-xs">
-                  ~{stats?.minutesPerDay ?? 10} min
-                </Badge>
               </div>
             </Link>
           </CardContent>
@@ -240,6 +248,11 @@ export default function HomePage() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Not in the mobile bar, so link it here */}
+      <Link href="/characters" className="flex min-h-11 items-center gap-2 text-sm text-muted-foreground hover:text-foreground">
+        <Type className="h-4 w-4" />Look up a character<ChevronRight className="h-4 w-4" />
+      </Link>
 
       {/* Stats row */}
       <div className="grid grid-cols-3 gap-3">

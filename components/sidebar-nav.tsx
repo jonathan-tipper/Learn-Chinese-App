@@ -12,7 +12,8 @@ import {
   CalendarDays,
   Type,
   Settings,
-  LogIn
+  LogIn,
+  Compass
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/components/auth-provider";
@@ -22,6 +23,7 @@ import { suiteAccountLink } from "@/lib/suite-auth";
 
 const NAV_ITEMS = [
   { href: "/", label: "Home", icon: Home },
+  { href: "/prepare", label: "Prepare", icon: Compass },
   { href: "/chat", label: "Chat", icon: MessageCircle },
   { href: "/plan", label: "Plan", icon: CalendarDays },
   { href: "/review", label: "Review", icon: BookOpen },
@@ -33,7 +35,7 @@ const NAV_ITEMS = [
 
 /** The bottom bar only has room for the daily loop; the rest is reachable from Home and Progress. */
 const MOBILE_NAV_ITEMS = NAV_ITEMS.filter((item) =>
-  ["/", "/chat", "/plan", "/review", "/characters", "/progress"].includes(item.href)
+  ["/", "/prepare", "/chat", "/plan", "/review", "/progress"].includes(item.href)
 );
 
 const CHROME_HIDDEN_PATHS = new Set(["/login", "/offline", "/auth/suite/callback"]);

@@ -130,7 +130,7 @@ describe("daily reminders", () => {
     expect(withPlan.title).toBe("Today: Bath time");
     expect(withPlan.body).toContain("3 cards due");
     expect(withPlan.body).toContain("Streak: 2 days");
-    expect(withPlan.url).toBe("/chat");
+    expect(withPlan.url).toBe("/");
 
     const reviewOnly = buildReminderMessage({ profile: baseProfile, planItem: null, dueCards: 1, streakDays: 0 });
     expect(reviewOnly.url).toBe("/review");

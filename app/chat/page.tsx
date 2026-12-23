@@ -24,6 +24,7 @@ import {
 import Link from "next/link";
 import { loadSpeechAudio } from "@/lib/speech-audio";
 import { authedFetch } from "@/lib/authed-fetch";
+import { isSubmitKey } from "@/lib/keyboard";
 import { DEFAULT_COMPLEX_MODEL, TEXT_MODELS } from "@/lib/models";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -564,7 +565,7 @@ export default function ChatPage() {
   }
 
   function handleKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
-    if (e.key === "Enter" && !e.shiftKey) {
+    if (isSubmitKey(e)) {
       e.preventDefault();
       if (canSend) send();
     }

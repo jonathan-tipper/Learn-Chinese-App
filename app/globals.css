@@ -115,6 +115,19 @@
     @apply text-crimson font-semibold;
   }
 
+  /* Chinese in running text: same typeface, without the display colour. */
+  .hanzi-text {
+    font-family: "Noto Serif SC", "Source Han Serif CN", "SimSun", serif;
+  }
+
+  .hanzi-text ruby {
+    ruby-align: center;
+  }
+
+  .hanzi-text rt {
+    @apply px-px font-sans text-[0.5em] font-normal text-muted-foreground;
+  }
+
   /* Smooth scrolling */
   html {
     scroll-behavior: smooth;

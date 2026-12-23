@@ -12,6 +12,8 @@ export interface SessionMetrics {
   tonePracticeAttempts?: TonePracticeAttempt[];
   /** Speaking practice attempts scored by the pronunciation coach. */
   pronunciationAttempts?: PronunciationAttempt[];
+  /** Steps finished in a situation or daily lesson. */
+  lessonSteps?: number;
   /** Number of chat messages exchanged (user + assistant). */
   messageCount?: number;
   /** ISO timestamp of the last chat message. */
