@@ -22,7 +22,9 @@ const READINGS: Record<string, string> = {
   嗓子: "sǎng zi", 样子: "yàng zi", 日子: "rì zi", 屋子: "wū zi", 句子: "jù zi", 包子: "bāo zi", 饺子: "jiǎo zi", 橘子: "jú zi", 裙子: "qún zi",
   袜子: "wà zi", 镜子: "jìng zi", 本子: "běn zi", 票子: "piào zi", 嫂子: "sǎo zi", 胖子: "pàng zi", 狮子: "shī zi", 兔子: "tù zi", 叶子: "yè zi",
   盒子: "hé zi", 毯子: "tǎn zi", 梯子: "tī zi", 院子: "yuàn zi", 鼻子: "bí zi", 脖子: "bó zi",
-  看看: "kàn kan", 落在: "là zài", 染发: "rǎn fà", 理发: "lǐ fà", 剪发: "jiǎn fà", 赶不上: "gǎn bu shàng", 谁: "shéi",
+  看看: "kàn kan", 落在: "là zài", 染发: "rǎn fà", 理发: "lǐ fà", 剪发: "jiǎn fà", 赶不上: "gǎn bu shàng", 谁: "shéi", 喂: "wéi",
+  快进来: "kuài jìn lai", 写下来: "xiě xia lai", 去过: "qù guo", 吃过: "chī guo", 喝过: "hē guo", 看过: "kàn guo", 听过: "tīng guo",
+  用过: "yòng guo", 见过: "jiàn guo", 穿过: "chuān guo", 学过: "xué guo", 做过: "zuò guo", 坐过: "zuò guo",
   嗨: "hāi", 来不及: "lái bu jí", 对不起: "duì bu qǐ"
 };
 const LONGEST_READING = Math.max(...Object.keys(READINGS).map((word) => word.length));

@@ -8,7 +8,7 @@ actually remembers you, plans your week, and streams its answers:
   generated from the same model call. The tutor sees up to 12 previous messages, your
   coach style, level, goals, long-term memories, weak areas, review load and today's plan.
 - **Situation coach** — `/prepare` gets you ready for something you will really do. Pick one of
-  ten ready-made situations, or describe your own and say when it is. Every lesson goes through
+  eighteen ready-made situations, or describe your own and say when it is. Every lesson goes through
   listening, speaking, reading, handwriting and a short message, then a rehearsal with the other
   person. Phrases and corrections become review cards. Afterwards the coach asks how it went.
 - **Today's lesson** — Home opens one lesson a day in the same format, built from today's plan
@@ -25,6 +25,13 @@ actually remembers you, plans your week, and streams its answers:
 - **Sessions that count** — sessions are closed automatically when abandoned, durations come
   from real activity, and a model-written summary feeds continuity and the planner. Streaks
   and minutes on Home/Progress now reflect what you actually did.
+- **Mistakes come back until they stick** — a correction from a rehearsal, a message or Chat is
+  kept with what you said and why it was off. The coach works your open mistakes into lessons,
+  rehearsals and Chat, and `/review` has a round for them. One stops coming up once it is
+  scheduled two weeks out.
+- **Review in every direction** — each card is practised by listening, speaking, reading or
+  handwriting, changing each time. It suggests a grade, repeats what you missed, and counts
+  towards your streak.
 - **Answer-safe review hints** — new cards carry a cloze of the sentence the word appeared in
   ("Fill the gap: 请给我一杯＿＿。") and the topic it came up under; legacy malformed cards are
   repaired on read.
@@ -193,9 +200,9 @@ SSE events from `/api/chat`: `delta` (answer text), `structured` (full lesson pa
 - SRS cards are generated from structured tutor output with dedupe + shared scheduling logic.
 - OpenAI generates the voice for chat, review, characters and tone practice. Recordings are turned into text by `gpt-transcribe` through `/api/speech/transcribe` ($0.0045 a minute, counted in the spend limit). They are not stored by the app.
 - Review page includes:
-  - due-card SRS burst with cloze hints and character deep links
+  - rounds of ten due cards, practised by ear, voice, eye or hand, with cloze hints and character links
+  - a round for past mistakes
   - speaking practice with plan-driven phrases and syllable-level pronunciation feedback
-  - character mini-practice (`type pinyin -> check`)
 
 ## Appearance
 
