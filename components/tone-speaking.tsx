@@ -151,7 +151,7 @@ export function ToneSpeaking() {
         <div role="status" className="min-h-10 text-sm">{verdict || (index < WARM_UP && !warm.current ? "The first four words measure how high and low your voice goes." : target.how)}</div>
         {voice.error && <p role="alert" className="text-sm text-destructive">{voice.error}</p>}
         <div className="flex flex-wrap gap-2">
-          <MicButton voice={voice} label="Say it" onStart={speaker.stop}>{voice.listening ? "Listening…" : attempt ? "Say it again" : "Say it"}</MicButton>
+          <MicButton voice={voice} label="Say it" onStart={speaker.stop}>{voice.listening ? "Listening… tap to stop" : attempt ? "Say it again" : "Say it"}</MicButton>
           <HearYourself audio={attempt?.take.audio ?? null} />
           <Button variant={attempt ? "default" : "ghost"} onClick={next}>{attempt ? "Next" : "Skip"}<ArrowRight /></Button>
         </div>

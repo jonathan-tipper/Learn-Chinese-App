@@ -17,8 +17,10 @@ const CHECK_MS = 50;
 const QUIET_MS = 1_200;
 const NOTHING_HEARD_MS = 8_000;
 
-/** Set once the server cannot transcribe, so the browser's own recognition takes over. */
-let serverUnavailable = false;
+const BACKUP_MS = 60_000;
+
+/** After the server fails to transcribe, the browser's own recognition stands in until this time. */
+let backupUntil = 0;
 
 const canRecord = () => typeof MediaRecorder !== "undefined" && Boolean(navigator.mediaDevices?.getUserMedia);
 
@@ -59,12 +61,15 @@ export function useVoiceInput(onResult: (transcript: string, take: Take) => void
   const context = useRef<AudioContext | null>(null);
   const finish = useRef<(() => void) | null>(null);
   const discard = useRef<(() => void) | null>(null);
+  const request = useRef<AbortController | null>(null);
   const deliver = useRef(onResult);
   useEffect(() => { deliver.current = onResult; });
   const browser = useSpeechRecognition((transcript) => deliver.current(transcript, { pitch: [], audio: null }));
 
   const cancel = useCallback(() => {
     attempt.current++;
+    request.current?.abort();
+    request.current = null;
     discard.current?.();
     discard.current = null;
     finish.current = null;
@@ -91,12 +96,18 @@ export function useVoiceInput(onResult: (transcript: string, take: Take) => void
         setPhase("idle");
         return deliver.current("", { pitch, audio: recording });
       }
-      const response = await authedFetch(`/api/speech/transcribe${lessonId ? `?lesson=${encodeURIComponent(lessonId)}` : ""}`, { method: "POST", headers: { "Content-Type": "audio/wav" }, body: encodeWav(samples) });
+      request.current = new AbortController();
+      const response = await authedFetch(`/api/speech/transcribe${lessonId ? `?lesson=${encodeURIComponent(lessonId)}` : ""}`, {
+        method: "POST",
+        headers: { "Content-Type": "audio/wav" },
+        body: encodeWav(samples),
+        signal: request.current.signal
+      });
       if (!current()) return;
       if (!response.ok) {
         // Not set up, over the limit or busy: the browser may still be able to listen.
         const backup = [429, 502, 503, 504].includes(response.status) && "webkitSpeechRecognition" in window;
-        if (backup) serverUnavailable = true;
+        if (backup) backupUntil = Date.now() + BACKUP_MS;
         setError(backup ? "That did not come through. Press the microphone and say it again." : "The coach cannot listen right now.");
         return setPhase("idle");
       }
@@ -129,6 +140,8 @@ export function useVoiceInput(onResult: (transcript: string, take: Take) => void
       setPhase("idle");
       return setError(microphoneError(reason));
     }
+    // Without a tap, as in hands-free, Safari only lets audio run once the microphone is open.
+    if (audio.state === "suspended") await audio.resume().catch(() => undefined);
     const release = () => stream.getTracks().forEach((track) => track.stop());
     if (attempt.current !== id) return release();
 
@@ -187,21 +200,23 @@ export function useVoiceInput(onResult: (transcript: string, take: Take) => void
     }
   }, [cancel, process]);
 
-  const viaBrowser = browser.supported === true && transcribe && (supported === false || (supported === true && serverUnavailable));
-  const { start: browserStart, stop: browserStop, clearError: browserClear } = browser;
+  const browserCanHelp = browser.supported === true && transcribe;
+  const { listening: browserListening, start: browserStart, stop: browserStop, cancel: browserCancel, clearError: browserClear } = browser;
   const clearError = useCallback(() => { setError(""); browserClear(); }, [browserClear]);
 
   return {
-    supported: supported === null ? null : supported || viaBrowser,
-    listening: phase === "listening" || browser.listening,
+    supported: supported === null ? null : supported || browserCanHelp,
+    listening: phase === "listening" || browserListening,
     /** The recording is being turned into text. */
     working: phase === "working",
     error: browser.error || error,
     start: useCallback(() => {
-      if (viaBrowser) { setError(""); browserStart(); } else void start();
-    }, [viaBrowser, browserStart, start]),
-    stop: useCallback(() => { if (viaBrowser) browserStop(); else if (finish.current) finish.current(); else cancel(); }, [viaBrowser, browserStop, cancel]),
-    cancel: useCallback(() => { browserStop(); cancel(); }, [browserStop, cancel]),
+      browserClear();
+      if (browserCanHelp && (!supported || Date.now() < backupUntil)) { setError(""); browserStart(); } else void start();
+    }, [browserCanHelp, supported, browserClear, browserStart, start]),
+    stop: useCallback(() => { if (browserListening) browserStop(); else if (finish.current) finish.current(); else cancel(); }, [browserListening, browserStop, cancel]),
+    /** Stop and throw away what was heard. */
+    cancel: useCallback(() => { browserCancel(); cancel(); }, [browserCancel, cancel]),
     clearError
   };
 }

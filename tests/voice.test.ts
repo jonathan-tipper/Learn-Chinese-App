@@ -9,6 +9,7 @@ import { TONE_ADVICE, spokenToneRound } from "@/lib/spoken-tones";
 import { MAX_SPEECH_SECONDS, SPEECH_RATE, encodeWav, wavSeconds } from "@/lib/wav";
 import { createSession } from "@/server/store";
 import { resetInMemoryStore } from "@/server/store/inMemory";
+import * as lessons from "@/server/store/lessons";
 import { installOpenAIMock } from "./helpers/openai-mock";
 
 const USER = "11111111-1111-4111-8111-111111111111";
@@ -137,6 +138,13 @@ describe("recordings", () => {
     });
     await transcribe(stranger);
     expect(forms[1].getAll("keywords[]")).toEqual([]);
+  });
+
+  it("still hears the learner when the lesson cannot be read", async () => {
+    installOpenAIMock();
+    expect((await send(second, "?lesson=not-an-id")).status).toBe(200);
+    vi.spyOn(lessons, "getLesson").mockRejectedValue(new Error("down"));
+    expect((await send(second, `?lesson=${USER}`)).status).toBe(200);
   });
 
   it("refuses long or malformed recordings before paying for them", async () => {

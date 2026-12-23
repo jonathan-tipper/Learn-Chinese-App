@@ -7,6 +7,8 @@ import { toLine } from "@/server/lessons/line";
 /** Listening and speaking come up most, and writing by hand least, because it takes longest. */
 const ROTATION: ReviewKind[] = ["listen", "say", "read", "say", "write"];
 const MAX_HANDWRITTEN = 2;
+/** Longer than any phrase worth a card. */
+const MAX_READING = 80;
 
 const bare = (text: string) => text.toLowerCase().replace(/ü|v|u:/g, "ü").normalize("NFD")
   .replace(/[\u0300\u0301\u0304\u030c]/g, "").normalize("NFC").replace(/[^a-zü]/g, "");
@@ -18,6 +20,9 @@ const bare = (text: string) => text.toLowerCase().replace(/ü|v|u:/g, "ü").norm
 export function splitReading(hanzi: string, reading: string): string[] | null {
   const letters = Array.from(reading.normalize("NFC")).filter((char) => /\p{L}/u.test(char));
   const characters = Array.from(hanzi);
+  if (characters.length > MAX_READING) return null;
+  /** Places already found to lead nowhere. Without this, repeated ambiguous syllables take exponential time. */
+  const dead = new Set<string>();
 
   function from(index: number, position: number): string[] | null {
     if (index === characters.length) return position === letters.length ? [] : null;
@@ -25,6 +30,7 @@ export function splitReading(hanzi: string, reading: string): string[] | null {
       const rest = from(index + 1, position);
       return rest && ["", ...rest];
     }
+    if (dead.has(`${index}:${position}`)) return null;
     const candidates = new Set(pinyin(characters[index], { multiple: true, type: "array", toneType: "none" }).map(bare));
     if (characters[index] === "儿") candidates.add("r");
     for (const candidate of candidates) {
@@ -33,6 +39,7 @@ export function splitReading(hanzi: string, reading: string): string[] | null {
       const rest = from(index + 1, position + candidate.length);
       if (rest) return [taken.toLowerCase(), ...rest];
     }
+    dead.add(`${index}:${position}`);
     return null;
   }
   return from(0, 0);
@@ -41,7 +48,9 @@ export function splitReading(hanzi: string, reading: string): string[] | null {
 function cardLine(card: Pick<SrsCard, "prompt" | "answer">): { line: Line; reading?: string } {
   const cut = card.answer.indexOf(" — ");
   const reading = cut > 0 ? card.answer.slice(0, cut) : "";
-  const line = toLine(card.prompt, cut > 0 ? card.answer.slice(cut + 3) : card.answer);
+  // Some early cards were saved without a meaning, with the prompt as its own answer.
+  const english = cut > 0 ? card.answer.slice(cut + 3) : card.answer.trim() === card.prompt.trim() ? "" : card.answer;
+  const line = toLine(card.prompt, english);
   if (!reading) return { line };
   const split = splitReading(line.hanzi, reading);
   return split ? { line: { ...line, pinyin: split } } : { line, reading };
@@ -66,7 +75,7 @@ function meanings(english: string, pool: string[], position: number): string[] |
 }
 
 /** Pure: choose how to practise each card. `all` supplies wrong answers for listening. */
-export function buildReview(cards: SrsCard[], all: SrsCard[]): ReviewItem[] {
+export function buildReview(cards: SrsCard[], all: SrsCard[], now = Date.now()): ReviewItem[] {
   const pool = Array.from(new Set(all.map((card) => cardLine(card).line.english).filter(Boolean)));
   return cards.map((card, position) => {
     const { line, reading } = cardLine(card);
@@ -83,6 +92,7 @@ export function buildReview(cards: SrsCard[], all: SrsCard[]): ReviewItem[] {
       kind,
       line,
       ...(reading ? { reading } : {}),
+      ...(Date.parse(card.nextDueAt) > now ? { early: true } : {}),
       ...(mistake ? { mistake } : card.hints[0] ? { hint: card.hints[0] } : {}),
       ...(kind === "listen" ? { options: options! } : {})
     };

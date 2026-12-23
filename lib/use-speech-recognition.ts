@@ -64,6 +64,14 @@ export function useSpeechRecognition(onTranscript: (transcript: string) => void)
     setListening(false);
   }, []);
 
+  /** Stop without delivering what was heard. */
+  const cancel = useCallback(() => {
+    const recognition = active.current;
+    active.current = null;
+    recognition?.abort?.();
+    setListening(false);
+  }, []);
+
   const start = useCallback(() => {
     const browser = window as RecognitionWindow;
     const Constructor = browser.SpeechRecognition ?? browser.webkitSpeechRecognition;
@@ -115,5 +123,5 @@ export function useSpeechRecognition(onTranscript: (transcript: string) => void)
     }
   }, []);
 
-  return { supported, listening, error, start, stop, clearError: useCallback(() => setError(""), []) };
+  return { supported, listening, error, start, stop, cancel, clearError: useCallback(() => setError(""), []) };
 }

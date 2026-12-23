@@ -11,6 +11,8 @@ export interface ReviewItem {
   /** The card's own reading, when it does not line up with the characters. */
   reading?: string;
   hint?: string;
+  /** Not due yet, so this is extra practice and the schedule stays as it is. */
+  early?: boolean;
   /** Three meanings to choose from, for listening. */
   options?: string[];
   /** Set when the card came from something the learner got wrong. */

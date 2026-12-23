@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { getUserIdFromRequest } from "@/lib/auth";
 import { badRequest, ok, withRequestContext } from "@/lib/http";
 import { hanOnly } from "@/lib/lesson";
@@ -21,7 +22,8 @@ export const POST = withRequestContext(async (request: Request) => {
   if (!seconds) return badRequest("Send a mono 16 kHz WAV recording.");
 
   const lessonId = new URL(request.url).searchParams.get("lesson");
-  const lesson = lessonId ? await getLesson(userId, lessonId) : null;
+  // Only hints, so a lesson that cannot be read must not stop the learner being heard.
+  const lesson = z.string().uuid().safeParse(lessonId).success ? await getLesson(userId, lessonId!).catch(() => null) : null;
   const keywords = lesson ? lesson.content.exchanges.map((item) => hanOnly(item.reply.hanzi)).concat(lesson.content.phrases.map((item) => hanOnly(item.hanzi))) : [];
 
   const started = Date.now();

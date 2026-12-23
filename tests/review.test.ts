@@ -6,7 +6,7 @@ import { mistakeHints, readMistake } from "@/lib/review";
 import type { SrsCard } from "@/lib/types";
 import { openMistakes } from "@/server/lessons/mistakes";
 import { buildReview, splitReading } from "@/server/lessons/review";
-import { addSrsCards, createSession, getSessionForUser } from "@/server/store";
+import { addSrsCards, createSession, getAllCards, getSessionForUser } from "@/server/store";
 import { resetInMemoryStore } from "@/server/store/inMemory";
 import { hasPractised } from "@/server/store/sessionActivity";
 import { installOpenAIMock, tutorStructured } from "./helpers/openai-mock";
@@ -24,6 +24,13 @@ describe("a card's own reading", () => {
     ["在哪儿？", "zài nǎr?", ["zài", "nǎ", "r", ""]],
     ["一杯茶。", "yì bēi chá", ["yì", "bēi", "chá", ""]]
   ])("splits %s", (hanzi, reading, expected) => expect(splitReading(hanzi, reading)).toEqual(expected));
+
+  it("gives up quickly on long ambiguous input", () => {
+    const started = performance.now();
+    expect(splitReading("亲敋".repeat(38), `${"qinge".repeat(38)}zzz`)).toBeNull();
+    expect(splitReading("亲".repeat(4000), "qin".repeat(4000))).toBeNull();
+    expect(performance.now() - started).toBeLessThan(500);
+  });
 
   it("refuses a reading that does not fit", () => {
     expect(splitReading("茶", "kāfēi")).toBeNull();
@@ -55,6 +62,18 @@ describe("choosing how to practise", () => {
   it("falls back to reading without enough other meanings, or without a meaning at all", () => {
     expect(buildReview([deck[0]], [deck[0]])[0].kind).toBe("read");
     expect(buildReview([card(1, "茶", "")], deck)[0].kind).toBe("read");
+  });
+
+  it("only reads old cards that were saved without a meaning", () => {
+    const old = card(8, "你好", "你好");
+    expect(buildReview([deck[1], old], deck)[1]).toMatchObject({ kind: "read", line: { english: "" } });
+    expect(buildReview(deck, [deck[0], old, card(9, "Use 了", "Use 了")])[0].kind).toBe("read");
+  });
+
+  it("marks a card that is not due as extra practice", () => {
+    const now = Date.parse("2026-12-24T00:00:00.000Z");
+    const [due, early] = buildReview([deck[0], card(2, "水", "shuǐ — water", { nextDueAt: "2026-12-26T00:00:00.000Z" })], deck, now);
+    expect([due.early, early.early]).toEqual([undefined, true]);
   });
 
   it("never asks for a whole phrase by hand", () => {
@@ -103,6 +122,21 @@ describe("Chat corrections", () => {
     globalThis.fetch = originalFetch;
     Object.assign(env, { openaiApiKey: originalKey });
     vi.unstubAllEnvs();
+  });
+
+  it("keeps what was said even when the reply also suggests that phrase", async () => {
+    installOpenAIMock({ tutor: {
+      ...tutorStructured,
+      suggestedReviewItems: ["我买了三本书 (wǒ mǎi le sān běn shū) - I bought three books", "书 (shū) - book"],
+      correction: { said: "<b>我买了三个书", better: "我买了三本书。", betterEnglish: "I bought three books.", note: "Books take 本." }
+    } });
+    const session = await createSession(user, "daily");
+    await (await chat(new Request("http://localhost/api/chat", {
+      method: "POST", headers: { "content-type": "application/json", "x-user-id": user }, body: JSON.stringify({ sessionId: session.id, message: "我买了三个书" })
+    }))).text();
+    const mistakes = await openMistakes(user);
+    expect(mistakes.map((item) => readMistake(item)?.said)).toEqual(["b我买了三个书"]);
+    expect((await getAllCards(user)).map((item) => item.prompt).sort()).toEqual(["书", "我买了三本书。"].sort());
   });
 
   it("are remembered and passed to the next reply", async () => {

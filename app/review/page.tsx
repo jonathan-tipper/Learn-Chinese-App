@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import { ArrowRight, CheckCircle2, Loader2, RefreshCw, Shuffle, Target } from "lucide-react";
 import { ReviewCard } from "@/components/review/review-card";
 import { SayLine } from "@/components/say-line";
@@ -68,12 +68,20 @@ function Cards({ speaker, session }: { speaker: Speaker; session: ReturnType<typ
   const [done, setDone] = useState(0);
   const [counts, setCounts] = useState({ due: 0, mistakes: 0 });
   const [notice, setNotice] = useState("");
-  const heading = useRef<HTMLParagraphElement | null>(null);
+  /** Goes up with every grade, so each card starts fresh, even the same one twice. */
+  const [turn, setTurn] = useState(0);
+  const heading = useRef<HTMLElement | null>(null);
+  const saving = useRef(new Set<Promise<void>>());
   const current = queue[0];
+
+  // Take keyboard and screen reader users to the next card, or to the result.
+  useEffect(() => { if (turn) heading.current?.focus(); }, [turn]);
 
   const load = useCallback(async (from: Pool) => {
     setState("loading");
     setNotice("");
+    // A grade still on its way would make that card look due.
+    await Promise.all(saving.current);
     try {
       const response = await authedFetch(`/api/srs/next?limit=${ROUND}${from === "mistakes" ? "&only=mistakes" : ""}`);
       if (!response.ok) throw new Error("Could not load cards");
@@ -101,23 +109,11 @@ function Cards({ speaker, session }: { speaker: Speaker; session: ReturnType<typ
     return () => window.removeEventListener("online", sync);
   }, [load]);
 
-  const grade = useCallback(async (value: SrsGrade) => {
-    if (!current) return;
-    speaker.stop();
-    const rest = queue.slice(1);
-    const next = value === "again" ? [...rest, { ...current, again: true }] : rest;
-    setQueue(next);
-    if (!current.again) setDone((count) => count + 1);
-    setNotice("");
-    heading.current?.focus();
-    const finish = async () => {
-      if (!next.length) await session.close(pool === "mistakes" ? `Practised past mistakes: ${total}` : `Reviewed cards: ${total}`);
-    };
-    if (current.again) return finish();
-
-    const body = { cardId: current.id, grade: value };
+  const { open: openSession } = session;
+  const send = useCallback(async (cardId: string, value: SrsGrade) => {
+    const body = { cardId, grade: value };
     try {
-      const sessionId = await session.open();
+      const sessionId = await openSession();
       const response = await authedFetch("/api/srs/grade", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -129,8 +125,25 @@ function Cards({ speaker, session }: { speaker: Speaker; session: ReturnType<typ
       if (signedIn) await enqueueGrade(body);
       setNotice(signedIn ? "You’re offline. Your grade is saved here and will be sent when you’re back online." : "You’re offline, so that grade was not saved.");
     }
-    await finish();
-  }, [current, pool, queue, session, speaker, total]);
+  }, [openSession]);
+
+  const grade = useCallback(async (value: SrsGrade) => {
+    if (!current) return;
+    speaker.stop();
+    const rest = queue.slice(1);
+    const next = value === "again" ? [...rest, { ...current, again: true }] : rest;
+    setQueue(next);
+    if (!current.again) setDone((count) => count + 1);
+    setNotice("");
+    setTurn((count) => count + 1);
+    const save = current.again || current.early ? Promise.resolve() : send(current.id, value).catch(() => setNotice("That grade was not saved, so the card will come round again."));
+    saving.current.add(save);
+    await save;
+    saving.current.delete(save);
+    if (next.length) return;
+    await Promise.all(saving.current);
+    await session.close(pool === "mistakes" ? `Practised past mistakes: ${total}` : `Reviewed cards: ${total}`);
+  }, [current, pool, queue, send, session, speaker, total]);
 
   if (state === "loading") return <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />Loading your cards…</p>;
   if (state === "failed") {
@@ -149,12 +162,12 @@ function Cards({ speaker, session }: { speaker: Speaker; session: ReturnType<typ
       {current ? (
         <>
           <div className="space-y-2">
-            <p ref={heading} tabIndex={-1} className="text-sm text-muted-foreground focus:outline-none">
-              {current.again ? "Once more, for practice" : `${pool === "mistakes" ? "Mistake" : "Card"} ${done + 1} of ${total}`}
+            <p ref={heading as RefObject<HTMLParagraphElement | null>} tabIndex={-1} className="text-sm text-muted-foreground focus:outline-none">
+              {current.again ? "Once more, for practice" : `${pool === "mistakes" ? "Mistake" : "Card"} ${done + 1} of ${total}${current.early ? ". Extra practice, not due yet" : ""}`}
             </p>
             <Progress value={(done / total) * 100} className="h-1.5" aria-label="Cards done" />
           </div>
-          <ReviewCard key={`${current.id}-${done}-${queue.length}`} item={current} speaker={speaker} getSessionId={session.open} onGrade={grade} />
+          <ReviewCard key={turn} item={current} speaker={speaker} getSessionId={session.open} onGrade={grade} />
         </>
       ) : (
         <Card>
@@ -162,7 +175,7 @@ function Cards({ speaker, session }: { speaker: Speaker; session: ReturnType<typ
             <div className="flex gap-3">
               <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-jade" />
               <div className="space-y-1">
-                <h2 className="font-semibold">{total ? `${total} ${total === 1 ? "card" : "cards"} done` : "Nothing is due"}</h2>
+                <h2 ref={heading as RefObject<HTMLHeadingElement | null>} tabIndex={-1} className="font-semibold focus:outline-none">{total ? `${total} ${total === 1 ? "card" : "cards"} done` : "Nothing is due"}</h2>
                 <p className="text-sm text-muted-foreground">
                   {more ? `${more} more ${more === 1 ? "is" : "are"} due today.` : total ? "Each one comes back when you’re about to forget it." : "Lessons and Chat add cards here for you to review."}
                 </p>

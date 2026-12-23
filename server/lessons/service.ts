@@ -10,6 +10,7 @@ import {
   LESSON_STEPS,
   MAX_REHEARSAL_TURNS,
   daysBetween,
+  hanOnly,
   pinyinText
 } from "@/lib/lesson";
 import type { Profile } from "@/lib/types";
@@ -23,6 +24,7 @@ import {
   createSession,
   deleteMemory,
   endSession,
+  getAllCards,
   getProfile,
   getSessionForUser,
   listVocabItems,
@@ -224,8 +226,9 @@ export async function submitWriting(userId: string, id: string, text: string, si
   return updateLesson(userId, id, (item) => ({ ...item, writing: { text, feedback } }));
 }
 
-function reviewItems(lesson: Lesson) {
-  return lesson.content.phrases.map((item) => `${item.hanzi} (${pinyinText(item)}) - ${item.english}`);
+/** Phrases the learner has no card for yet, including one saved as a mistake. */
+function reviewItems(lesson: Lesson, known: Set<string>) {
+  return lesson.content.phrases.filter((item) => !known.has(hanOnly(item.hanzi))).map((item) => `${item.hanzi} (${pinyinText(item)}) - ${item.english}`);
 }
 
 /** Save the phrases, close the session and tick off the plan. Safe to repeat. */
@@ -235,7 +238,8 @@ export async function finishLesson(userId: string, id: string) {
   if (!LESSON_STEPS.some((step) => step !== "brief" && lesson.steps[step])) return lesson;
 
   // Cards first: they are matched by content, so a retry after a failure cannot duplicate them.
-  const saved = await addSrsCards(userId, reviewItems(lesson), { tags: [lesson.content.title] });
+  const known = new Set((await getAllCards(userId)).map((card) => hanOnly(card.prompt)));
+  const saved = await addSrsCards(userId, reviewItems(lesson, known), { tags: [lesson.content.title] });
   const finished = await updateLesson(userId, id, (item) => item.completedAt ? item : {
     ...item, completedAt: new Date().toISOString(), savedCards: saved.length
   });

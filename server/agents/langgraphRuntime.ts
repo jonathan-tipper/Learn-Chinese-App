@@ -1,3 +1,4 @@
+import { hanOnly } from "@/lib/lesson";
 import { toLine } from "@/server/lessons/line";
 import { mistakesForPrompt, recordMistake } from "@/server/lessons/mistakes";
 import { Annotation, END, MemorySaver, Overwrite, START, StateGraph } from "@langchain/langgraph";
@@ -212,12 +213,13 @@ export async function runLearningPersistNode(state: TutorStateType) {
   const reviewItems = deriveReviewItems(structured, state.message, state.saveToReview);
   const context = { examples: structured.examples, tags: structured.topic ? [structured.topic] : [] };
 
-  const cards = await addSrsCards(state.userId, reviewItems, context);
-  await addVocabItems(state.userId, reviewItems, state.sessionId);
+  // The correction goes first: it holds what was said and why it was off, which a plain card would not.
   const { correction } = structured;
   const corrected = correction
     ? await recordMistake(state.userId, { said: correction.said, note: correction.note, better: toLine(correction.better, correction.betterEnglish), topic: structured.topic })
     : 0;
+  const cards = await addSrsCards(state.userId, corrected ? reviewItems.filter((item) => hanOnly(item) !== hanOnly(correction!.better)) : reviewItems, context);
+  await addVocabItems(state.userId, reviewItems, state.sessionId);
   try {
     await addGrammarPoints(state.userId, structured.grammarPoints ?? []);
   } catch (error) {

@@ -17,9 +17,9 @@ export function MicButton({ voice, label, disabled, onStart, className, children
       type="button"
       variant={voice.listening ? "crimson" : "outline"}
       className={cn("shrink-0", className)}
-      aria-label={voice.listening ? "Stop listening" : voice.working ? "Checking what you said" : label}
+      aria-label={children ? undefined : voice.listening ? "Stop listening" : voice.working ? "Checking what you said" : label}
       aria-pressed={voice.listening}
-      disabled={disabled || voice.working}
+      disabled={voice.working || (disabled && !voice.listening)}
       onClick={() => {
         if (voice.listening) return voice.stop();
         onStart?.();

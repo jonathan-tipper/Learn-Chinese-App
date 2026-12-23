@@ -43,6 +43,12 @@ export function AnswerBox({ label, placeholder, busy, submitLabel, initial = "",
     if (!reviewSpeech) void submit(transcript, take);
   }, { lessonId });
 
+  /** Typing instead must not leave the microphone open to hear the reply. */
+  function submitTyped() {
+    voice.cancel();
+    void submit(text);
+  }
+
   const listened = useRef(listenKey);
   const { start, supported } = voice;
   useEffect(() => {
@@ -67,10 +73,10 @@ export function AnswerBox({ label, placeholder, busy, submitLabel, initial = "",
           onKeyDown={(event) => {
             if (!isSubmitKey(event)) return;
             event.preventDefault();
-            void submit(text);
+            submitTyped();
           }}
         />
-        <Button type="button" className="h-11 shrink-0" disabled={busy || !text.trim()} onClick={() => void submit(text)}>
+        <Button type="button" className="h-11 shrink-0" disabled={busy || !text.trim()} onClick={submitTyped}>
           {busy ? <Loader2 className="animate-spin" /> : <Send />}
           <span className="sr-only sm:not-sr-only">{submitLabel}</span>
         </Button>

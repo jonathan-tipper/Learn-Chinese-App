@@ -101,8 +101,8 @@ export function SayLine({ line, note, pinyin, speaker, shown = false, before, ge
         ? <Card><CardContent className="p-4"><LineRow line={line} note={note} pinyin={pinyin} speaker={speaker} /></CardContent></Card>
         : <Button variant="outline" size="sm" onClick={() => { setRevealed(true); onReveal?.(); }}><Eye />Show me</Button>}
       <AudioProblem speaker={speaker} />
-      <AnswerBox label={`Your answer: ${line.english}`} placeholder="Speak, or type characters or pinyin" submitLabel="Check" busy={checking} onListen={speaker.stop} onAnswer={answer} />
-      <p className="text-xs text-muted-foreground">Your recording is sent to OpenAI to be turned into text. This app does not store it.</p>
+      <AnswerBox label={`Your answer: ${line.english}`} placeholder="Speak or type Chinese" submitLabel="Check" busy={checking} onListen={speaker.stop} onAnswer={answer} />
+      <p className="text-xs text-muted-foreground">Your recording is sent to OpenAI, or to your browser’s own speech service as a backup, to be turned into text. This app does not store it.</p>
       {result && (
         <div role="status" className="space-y-3">
           <p className="text-sm"><span className="font-semibold">{result.outcome === "right" ? result.take ? "Understood." : "Right." : result.outcome === "close" ? "Close." : "Not quite."}</span> {result.message}</p>

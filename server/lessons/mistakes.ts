@@ -14,7 +14,7 @@ const LEARNED_AFTER_DAYS = 14;
 /** Saves a correction. Never fails the turn it came from. */
 export async function recordMistake(userId: string, mistake: Mistake & { better: Line; topic?: string }): Promise<number> {
   const { better } = mistake;
-  const said = mistake.said.replace(/\s+/g, " ").trim().slice(0, MAX_SAID);
+  const said = mistake.said.replace(/[<>]/g, "").replace(/\s+/g, " ").trim().slice(0, MAX_SAID);
   if (!said || !better.english || !hanOnly(better.hanzi) || hanOnly(said) === hanOnly(better.hanzi)) return 0;
   try {
     const known = (await getAllCards(userId)).find((card) => hanOnly(card.prompt) === hanOnly(better.hanzi));
