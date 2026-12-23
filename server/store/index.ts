@@ -1,4 +1,5 @@
-import { isSupabaseStoreEnabled } from "@/lib/env";
+import { isDeployedRuntime, isSupabaseStoreEnabled } from "@/lib/env";
+import { ServiceUnavailableError } from "@/lib/readiness";
 import type { PronunciationAttempt } from "@/lib/pronunciation";
 import type { TonePracticeAttempt } from "@/lib/tone-practice";
 import type {
@@ -22,11 +23,14 @@ import * as inMemory from "@/server/store/inMemory";
 import * as supabase from "@/server/store/supabase";
 
 function shouldUseSupabaseStore() {
-  return isSupabaseStoreEnabled();
+  if (isSupabaseStoreEnabled()) return true;
+  // Process memory is a local and test fixture only: a deployed run must never keep learner work there.
+  if (isDeployedRuntime()) throw new ServiceUnavailableError("storage_unconfigured");
+  return false;
 }
 
 export function isPersistentStoreActive() {
-  return shouldUseSupabaseStore();
+  return isSupabaseStoreEnabled();
 }
 
 export async function saveProfile(profile: Profile) {

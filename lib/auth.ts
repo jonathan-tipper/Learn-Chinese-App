@@ -1,5 +1,6 @@
 import { isDevAuthFallbackEnabled, isSupabaseAuthEnabled } from "@/lib/env";
 import { getSupabaseAuthClient } from "@/lib/supabase";
+import { assertReady } from "@/lib/readiness";
 import { acceptsVerifiedSuiteToken } from "@/lib/suite-token-policy";
 
 const DEMO_USER_ID = "00000000-0000-4000-8000-000000000001";
@@ -25,6 +26,9 @@ function normalizeUserId(candidate: string | null) {
 }
 
 export async function getUserIdFromRequest(request: Request): Promise<string> {
+  // Refuse before identity, writes or inference when a deployed run lacks auth or durable storage.
+  await assertReady();
+
   const token = extractBearerToken(request);
   if (token) {
     if (!isSupabaseAuthEnabled()) {

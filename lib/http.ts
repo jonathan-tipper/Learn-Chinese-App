@@ -2,6 +2,7 @@ import { InferenceError } from "@/lib/inference-error";
 import { NextResponse } from "next/server";
 import { ZodError, type ZodTypeAny, type infer as ZodInfer } from "zod";
 import { UnauthorizedError } from "@/lib/auth";
+import { ServiceUnavailableError } from "@/lib/readiness";
 
 export const REQUEST_ID_HEADER = "x-request-id";
 
@@ -102,6 +103,10 @@ export function errorResponse(error: unknown) {
 
   if (error instanceof UnauthorizedError) {
     return unauthorized(error.message);
+  }
+
+  if (error instanceof ServiceUnavailableError) {
+    return NextResponse.json({ error: error.message, code: "SERVICE_UNAVAILABLE" }, { status: 503 });
   }
 
   if (error instanceof ZodError) {

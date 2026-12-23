@@ -33,9 +33,29 @@ export function isPushEnabled() {
   return Boolean(env.vapidPublicKey && env.vapidPrivateKey && env.vapidSubject);
 }
 
+export type RuntimeMode = "local" | "test" | "preview" | "production";
+
+/**
+ * Where this server process runs. Preview and production are deployed modes: they need
+ * verified identity and durable storage, and ignore every demo switch.
+ */
+export function resolveRuntimeMode(source: Record<string, string | undefined> = process.env): RuntimeMode {
+  const nodeEnv = source.NODE_ENV?.trim();
+  const vercelEnv = source.VERCEL_ENV?.trim();
+  if (nodeEnv === "test") return "test";
+  if (vercelEnv === "preview") return "preview";
+  if (nodeEnv === "production" || vercelEnv === "production") return "production";
+  return "local";
+}
+
+export function isDeployedRuntime(source: Record<string, string | undefined> = process.env) {
+  const mode = resolveRuntimeMode(source);
+  return mode === "preview" || mode === "production";
+}
+
 export function isDevAuthFallbackEnabled() {
   // Never let a copied development flag authorise paid calls in a deployed build.
-  if (process.env.NODE_ENV === "production") return false;
+  if (isDeployedRuntime()) return false;
   const raw = process.env.ALLOW_DEV_AUTH_FALLBACK?.trim().toLowerCase();
   return !raw || ["1", "true", "yes", "on"].includes(raw);
 }

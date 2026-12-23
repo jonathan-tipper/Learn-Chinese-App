@@ -3,7 +3,7 @@ import { getUserIdFromRequest } from "@/lib/auth";
 import { GET as profileGet } from "@/app/api/profile/route";
 
 const { getUser, getProfile } = vi.hoisted(() => ({ getUser: vi.fn(), getProfile: vi.fn() }));
-vi.mock("@/lib/env", () => ({ isSupabaseAuthEnabled: () => true, isDevAuthFallbackEnabled: () => true }));
+vi.mock("@/lib/env", () => ({ env: {}, isSupabaseAuthEnabled: () => true, isSupabaseStoreEnabled: () => false, isDeployedRuntime: () => false, isDevAuthFallbackEnabled: () => true }));
 vi.mock("@/lib/supabase", () => ({ getSupabaseAuthClient: () => ({ auth: { getUser } }) }));
 vi.mock("@/server/store", () => ({ getProfile }));
 
