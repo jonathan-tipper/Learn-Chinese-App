@@ -131,6 +131,8 @@ export interface TutorStructuredResponse {
   grammarPoints?: GrammarPointSignal[];
   /** 1-4 lowercase English words naming the theme of the reply; used to tag review cards. */
   topic?: string;
+  /** The learner's own Chinese put right, when they made a mistake that matters. */
+  correction?: { said: string; better: string; betterEnglish: string; note: string } | null;
   answer: string;
 }
 

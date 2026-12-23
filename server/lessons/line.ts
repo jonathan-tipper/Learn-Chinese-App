@@ -17,6 +17,12 @@ const READINGS: Record<string, string> = {
   有空: "yǒu kòng", 没空: "méi kòng", 抽空: "chōu kòng", 空位: "kòng wèi",
   请假: "qǐng jià", 天假: "tiān jià", 放假: "fàng jià", 假期: "jià qī",
   现在不在: "xiàn zài bú zài", 进不去: "jìn bu qù", 进不来: "jìn bu lái", 听不懂: "tīng bu dǒng", 看不懂: "kàn bu dǒng",
+  袋子: "dài zi", 鞋子: "xié zi", 裤子: "kù zi", 帽子: "mào zi", 杯子: "bēi zi", 盘子: "pán zi", 筷子: "kuài zi", 勺子: "sháo zi", 房子: "fáng zi",
+  孩子: "hái zi", 儿子: "ér zi", 妻子: "qī zi", 桌子: "zhuō zi", 椅子: "yǐ zi", 被子: "bèi zi", 瓶子: "píng zi", 箱子: "xiāng zi", 肚子: "dù zi",
+  嗓子: "sǎng zi", 样子: "yàng zi", 日子: "rì zi", 屋子: "wū zi", 句子: "jù zi", 包子: "bāo zi", 饺子: "jiǎo zi", 橘子: "jú zi", 裙子: "qún zi",
+  袜子: "wà zi", 镜子: "jìng zi", 本子: "běn zi", 票子: "piào zi", 嫂子: "sǎo zi", 胖子: "pàng zi", 狮子: "shī zi", 兔子: "tù zi", 叶子: "yè zi",
+  盒子: "hé zi", 毯子: "tǎn zi", 梯子: "tī zi", 院子: "yuàn zi", 鼻子: "bí zi", 脖子: "bó zi",
+  看看: "kàn kan", 落在: "là zài", 染发: "rǎn fà", 理发: "lǐ fà", 剪发: "jiǎn fà", 赶不上: "gǎn bu shàng", 谁: "shéi",
   嗨: "hāi", 来不及: "lái bu jí", 对不起: "duì bu qǐ"
 };
 const LONGEST_READING = Math.max(...Object.keys(READINGS).map((word) => word.length));

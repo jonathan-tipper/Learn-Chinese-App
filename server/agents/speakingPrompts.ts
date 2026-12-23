@@ -29,10 +29,10 @@ const promptFormat = zodTextFormat(z.object({
 const CJK_RE = /^[一-鿿㐀-䶿，。！？、]{3,16}$/u;
 
 export const FALLBACK_PROMPTS: SpeakingPrompt[] = [
-  { hanzi: "我今天想点一杯茶。", pinyin: "Wǒ jīntiān xiǎng diǎn yì bēi chá.", english: "I want to order a cup of tea today.", source: "fallback" },
-  { hanzi: "你好，我叫什么名字？", pinyin: "Nǐ hǎo, wǒ jiào shénme míngzi?", english: "Hello, what is my name? (practice the question form)", source: "fallback" },
-  { hanzi: "请给我一杯水。", pinyin: "Qǐng gěi wǒ yì bēi shuǐ.", english: "Please give me a glass of water.", source: "fallback" },
-  { hanzi: "今天天气很好。", pinyin: "Jīntiān tiānqì hěn hǎo.", english: "The weather is nice today.", source: "fallback" }
+  { hanzi: "我听不懂，能说慢一点吗？", pinyin: "Wǒ tīng bu dǒng, néng shuō màn yìdiǎn ma?", english: "I don’t understand. Could you speak more slowly?", source: "fallback" },
+  { hanzi: "这个用中文怎么说？", pinyin: "Zhège yòng Zhōngwén zěnme shuō?", english: "How do you say this in Chinese?", source: "fallback" },
+  { hanzi: "来一杯热美式。", pinyin: "Lái yì bēi rè měishì.", english: "A hot americano, please.", source: "fallback" },
+  { hanzi: "你周末有空吗？", pinyin: "Nǐ zhōumò yǒu kòng ma?", english: "Are you free at the weekend?", source: "fallback" }
 ];
 
 type CacheEntry = { date: string; prompts: SpeakingPrompt[] };
@@ -71,7 +71,7 @@ function buildPrompt(input: { profile: Profile | null; planItem?: LearningPlanIt
       ? `Today's lesson focus: ${input.planItem.title} — ${input.planItem.lessonFocus} Goal: ${input.planItem.canDo}.`
       : "Focus: everyday situations (greetings, ordering, family, time).",
     input.vocab.length ? `Reuse these words the learner already met where natural: ${input.vocab.join(", ")}.` : "",
-    `Each sentence ${lengths}, simplified characters, ending with 。or ？. Vary the sentence patterns. No romanised text inside hanzi.`,
+    `Each sentence ${lengths}, simplified characters, ending with 。or ？. Vary the sentence patterns. Write what people really say today: requests, questions, replies and plans, not greetings, self-introductions or textbook statements. No romanised text inside hanzi.`,
     "Return JSON only: {\"prompts\":[{\"hanzi\":\"…\",\"pinyin\":\"… with tone marks\",\"english\":\"…\"}]}"
   ].filter(Boolean).join("\n");
 }

@@ -1,3 +1,5 @@
+import { toLine } from "@/server/lessons/line";
+import { mistakesForPrompt, recordMistake } from "@/server/lessons/mistakes";
 import { Annotation, END, MemorySaver, Overwrite, START, StateGraph } from "@langchain/langgraph";
 import { PostgresSaver } from "@langchain/langgraph-checkpoint-postgres";
 import { env } from "@/lib/env";
@@ -80,6 +82,7 @@ const TutorState = Annotation.Root({
   memoryContext: Annotation<string[]>(),
   history: Annotation<TutorHistoryMessage[]>(),
   weakAreas: Annotation<string[]>(),
+  mistakes: Annotation<string[]>(),
   dueCards: Annotation<number>(),
   planFocus: Annotation<string | undefined>(),
   structured: Annotation<TutorStructuredResponse | undefined>(),
@@ -130,11 +133,12 @@ export function historyFromMessages(
 }
 
 export async function loadTutorContext(state: Pick<TutorStateType, "userId" | "sessionId" | "message">) {
-  const [profile, memories, sessionMessages, progress] = await Promise.all([
+  const [profile, memories, sessionMessages, progress, mistakes] = await Promise.all([
     getProfile(state.userId),
     listMemories(state.userId),
     listSessionMessagesForUser(state.userId, state.sessionId),
-    computeProgressSummary(state.userId).catch(() => ({ weakAreas: [] as string[], dueCards: 0 }))
+    computeProgressSummary(state.userId).catch(() => ({ weakAreas: [] as string[], dueCards: 0 })),
+    mistakesForPrompt(state.userId)
   ]);
 
   return {
@@ -143,6 +147,7 @@ export async function loadTutorContext(state: Pick<TutorStateType, "userId" | "s
     memoryContext: formatMemoryContext(memories),
     history: historyFromMessages(sessionMessages, state.message),
     weakAreas: progress.weakAreas,
+    mistakes,
     dueCards: progress.dueCards
   };
 }
@@ -168,6 +173,7 @@ export async function runTutorResponseNode(state: TutorStateType) {
     profile: state.profile,
     planFocus: state.planFocus,
     weakAreas: state.weakAreas,
+    mistakes: state.mistakes,
     dueCards: state.dueCards,
     verifyMode: state.verifyMode,
     modelSelectionMode: state.modelSelectionMode,
@@ -208,6 +214,10 @@ export async function runLearningPersistNode(state: TutorStateType) {
 
   const cards = await addSrsCards(state.userId, reviewItems, context);
   await addVocabItems(state.userId, reviewItems, state.sessionId);
+  const { correction } = structured;
+  const corrected = correction
+    ? await recordMistake(state.userId, { said: correction.said, note: correction.note, better: toLine(correction.better, correction.betterEnglish), topic: structured.topic })
+    : 0;
   try {
     await addGrammarPoints(state.userId, structured.grammarPoints ?? []);
   } catch (error) {
@@ -215,7 +225,7 @@ export async function runLearningPersistNode(state: TutorStateType) {
   }
 
   return {
-    createdReviewCards: cards.length,
+    createdReviewCards: cards.length + corrected,
     nodesExecuted: ["SRSExtract"],
     agentRuns: [{ nodeName: "SRSExtract", tokens: 0, costUsd: 0, latencyMs: Date.now() - started }]
   };

@@ -4,13 +4,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET as lessonGet, POST as lessonPost, DELETE as lessonDelete } from "@/app/api/lessons/[id]/route";
 import { GET as overviewGet, POST as lessonsPost } from "@/app/api/lessons/route";
 import { POST as todayPost } from "@/app/api/lessons/today/route";
+import { GET as srsNext } from "@/app/api/srs/next/route";
 import { GET as strokesGet } from "@/app/strokes/[character]/route";
 import { env } from "@/lib/env";
 import { type Lesson, LESSON_STEPS, checkTyped, listeningOptions, pinyinText } from "@/lib/lesson";
+import type { ReviewItem } from "@/lib/review";
 import { normalizeLessonContent } from "@/server/agents/lessonCoach";
 import { LIBRARY_TOPICS, libraryLesson } from "@/server/lessons/library";
 import { toLine } from "@/server/lessons/line";
-import { computeProgressSummary, getAllCards, listMemories, listSessionsByUser } from "@/server/store";
+import { addSrsCards, computeProgressSummary, getAllCards, gradeCard, listMemories, listSessionsByUser } from "@/server/store";
 import { resetInMemoryStore } from "@/server/store/inMemory";
 import { ensureLearningPlan } from "@/server/agents/curriculumPlanner";
 import { buildReminderMessage } from "@/server/agents/dailyReminder";
@@ -119,7 +121,10 @@ describe("pinyin", () => {
     ["我们三个人。", "wǒ men sān ge rén."],
     ["嗨！", "hāi!"],
     ["想改个预约。", "xiǎng gǎi ge yù yuē."],
-    ["这是我个人的。", "zhè shì wǒ gè rén de."]
+    ["这是我个人的。", "zhè shì wǒ gè rén de."],
+    ["可能落在地铁上了。", "kě néng là zài dì tiě shàng le."],
+    ["鞋子太大了。", "xié zi tài dà le."],
+    ["烫发、染发", "tàng fà, rǎn fà"]
   ])("reads %s as spoken", (hanzi, expected) => {
     expect(pinyinText(toLine(hanzi, ""))).toBe(expected);
   });
@@ -319,6 +324,44 @@ describe("live rehearsal", () => {
     expect(first.lesson.rehearsal.turns[0]).toMatchObject({ scripted: false, feedback: { verdict: "understood", better: { hanzi: "来一杯珍珠奶茶。" } } });
     await act(lesson.id, { action: "rehearse", turn: 0, message: "我想要奶茶" });
     expect(bodies).toHaveLength(1);
+  });
+
+  const cards = async (query = "") => (await (await srsNext(request(`/api/srs/next?limit=20${query}`))).json()) as { items: ReviewItem[]; due: number; mistakes: number };
+
+  it("remembers a mistake, practises it, and works it into the next rehearsal", async () => {
+    const { lesson } = await create({ topicId: "milk-tea" });
+    mockModel(reply);
+    await act(lesson.id, { action: "rehearse", turn: 0, message: "我想要奶茶一个" });
+    const { items } = await cards("&only=mistakes");
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({ kind: "say", line: { hanzi: "来一杯珍珠奶茶。" }, mistake: { said: "我想要奶茶一个", note: "来 is how people order." } });
+
+    const bodies = mockModel(reply);
+    await act(lesson.id, { action: "rehearse", turn: 1, message: "大杯" });
+    expect(bodies[0].input[0].content).toContain("我想要奶茶一个 → 来一杯珍珠奶茶。");
+    expect((await cards("&only=mistakes")).items).toHaveLength(1);
+  });
+
+  it("brings a learned phrase back sooner when it is missed in use", async () => {
+    const [card] = await addSrsCards(learner, ["来一杯珍珠奶茶 (lái yì bēi zhēn zhū nǎi chá) - A bubble tea, please"]);
+    for (let round = 0; round < 3; round++) await gradeCard(learner, card.id, "good");
+    const { lesson } = await create({ topicId: "milk-tea" });
+    mockModel(reply);
+    await act(lesson.id, { action: "rehearse", turn: 0, message: "我想要奶茶一个" });
+    const all = await getAllCards(learner);
+    expect(all).toHaveLength(1);
+    expect(all[0]).toMatchObject({ interval: 1, lastResult: "again" });
+  });
+
+  it.each([
+    ["the reply was natural and only had another wording", { verdict: "natural" }],
+    ["there is no better version", { better: null }],
+    ["only punctuation differs", { better: "我想要奶茶！" }]
+  ])("saves nothing when %s", async (_name, change) => {
+    const { lesson } = await create({ topicId: "milk-tea" });
+    mockModel({ ...reply, ...change });
+    await act(lesson.id, { action: "rehearse", turn: 0, message: "我想要奶茶" });
+    expect((await cards()).mistakes).toBe(0);
   });
 
   it("keeps going from the script when the model fails", async () => {

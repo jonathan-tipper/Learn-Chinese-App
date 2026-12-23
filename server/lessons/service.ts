@@ -1,6 +1,7 @@
 import { randomUUID } from "crypto";
 import { env, isOpenAIEnabled } from "@/lib/env";
 import {
+  type Feedback,
   type Lesson,
   type LessonContent,
   type LessonStep,
@@ -14,6 +15,7 @@ import {
 import type { Profile } from "@/lib/types";
 import { getTodayPlanFocus, localDateString, markPlanProgress } from "@/server/agents/curriculumPlanner";
 import { checkWriting, generateLessonContent, rehearse } from "@/server/agents/lessonCoach";
+import { mistakesForPrompt, recordMistake } from "@/server/lessons/mistakes";
 import { LIBRARY_TOPICS, libraryLesson } from "@/server/lessons/library";
 import {
   addMemory,
@@ -94,7 +96,7 @@ async function dailyContent(userId: string, profile: Profile | null): Promise<Pi
   if (plan && isOpenAIEnabled()) {
     try {
       const situation = `${plan.item.title}. ${plan.item.canDo}. ${plan.item.lessonFocus}`;
-      const content = await generateLessonContent(userId, { situation, profile, vocab: await recentVocab(userId) }, env.openaiSimpleModel, DAILY_TIMEOUT_MS);
+      const content = await generateLessonContent(userId, { situation, profile, vocab: await recentVocab(userId), mistakes: await mistakesForPrompt(userId) }, env.openaiSimpleModel, DAILY_TIMEOUT_MS);
       return { source: "generated", content };
     } catch (error) {
       // There is always a lesson today, even when the model is down or the allowance is spent.
@@ -143,10 +145,10 @@ export async function startTopicLesson(userId: string, topicId: string, eventDat
 
 export async function startCustomLesson(userId: string, input: { request: string; eventDate?: string; lastTime?: string }): Promise<Lesson> {
   return once(`custom:${userId}:${input.request}`, async () => {
-    const [profile, vocab] = await Promise.all([getProfile(userId), recentVocab(userId)]);
+    const [profile, vocab, mistakes] = await Promise.all([getProfile(userId), recentVocab(userId), mistakesForPrompt(userId)]);
     const content: LessonContent = await generateLessonContent(
       userId,
-      { situation: input.request, lastTime: input.lastTime, profile, vocab },
+      { situation: input.request, lastTime: input.lastTime, profile, vocab, mistakes },
       env.openaiComplexModel,
       SITUATION_TIMEOUT_MS
     );
@@ -186,14 +188,22 @@ export async function completeStep(userId: string, id: string, input: { step: Le
   }));
 }
 
+/** Better wording alone is a suggestion. Only what was off or unclear counts as a mistake. */
+async function rememberFeedback(lesson: Lesson, said: string, feedback: Feedback) {
+  if (!feedback.better || (feedback.verdict !== "understood" && feedback.verdict !== "unclear")) return;
+  await recordMistake(lesson.userId, { said, note: feedback.note, better: feedback.better, topic: lesson.content.title });
+}
+
 export async function rehearseLesson(userId: string, id: string, input: { turn: number; message: string }, signal?: AbortSignal) {
   const lesson = await getLesson(userId, id);
   if (!lesson) return null;
   // A retry after a lost reply, or a second tab, gets the saved conversation instead of a second paid turn.
   if (lesson.rehearsal.finished || lesson.rehearsal.turns.length !== input.turn || input.turn >= MAX_REHEARSAL_TURNS) return lesson;
 
-  const step = await rehearse(lesson, input.message, await getProfile(userId), signal);
+  const [profile, mistakes] = await Promise.all([getProfile(userId), mistakesForPrompt(userId)]);
+  const step = await rehearse(lesson, input.message, { profile, mistakes }, signal);
   await recordPractice(lesson);
+  if (!step.turn.scripted) await rememberFeedback(lesson, input.message, step.turn.feedback);
   return updateLesson(userId, id, (item) => item.rehearsal.turns.length !== input.turn ? item : {
     ...item,
     rehearsal: { turns: [...item.rehearsal.turns, step.turn], goalsMet: step.goalsMet, finished: step.finished }
@@ -210,16 +220,12 @@ export async function submitWriting(userId: string, id: string, text: string, si
   if (lesson.writing?.text === text && lesson.writing.feedback.verdict !== "compare") return lesson;
   const feedback = await checkWriting(lesson, text, signal);
   await recordPractice(lesson);
+  await rememberFeedback(lesson, text, feedback);
   return updateLesson(userId, id, (item) => ({ ...item, writing: { text, feedback } }));
 }
 
 function reviewItems(lesson: Lesson) {
-  const corrections = [
-    ...lesson.rehearsal.turns.filter((turn) => !turn.scripted).map((turn) => turn.feedback),
-    ...(lesson.writing && lesson.writing.feedback.verdict !== "compare" ? [lesson.writing.feedback] : [])
-  ].flatMap((feedback) => feedback.better?.english ? [feedback.better] : []);
-  return [...lesson.content.phrases, ...corrections.slice(0, 3)]
-    .map((item) => `${item.hanzi} (${pinyinText(item)}) - ${item.english}`);
+  return lesson.content.phrases.map((item) => `${item.hanzi} (${pinyinText(item)}) - ${item.english}`);
 }
 
 /** Save the phrases, close the session and tick off the plan. Safe to repeat. */

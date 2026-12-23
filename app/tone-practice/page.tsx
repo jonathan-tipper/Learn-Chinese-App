@@ -35,7 +35,7 @@ function ToneListening() {
   const [attempts, setAttempts] = useState<TonePracticeAttempt[]>([]);
   const [selectedAnswer, setSelectedAnswer] = useState<string | null>(null);
   const [ttsState, setTtsState] = useState<"idle" | "loading" | "error">("idle");
-  const [online, setOnline] = useState(() => typeof navigator === "undefined" ? true : navigator.onLine);
+  const [online, setOnline] = useState(true);
   const [evidence, setEvidence] = useState<{ state: "idle" | "saving" | "saved" | "failed"; weakTonePairs: string[] }>({ state: "idle", weakTonePairs: [] });
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const sessionIdRef = useRef<string | null>(null);
@@ -91,6 +91,7 @@ function ToneListening() {
       setOnline(navigator.onLine);
     }
 
+    updateOnline();
     window.addEventListener("online", updateOnline);
     window.addEventListener("offline", updateOnline);
     return () => {
