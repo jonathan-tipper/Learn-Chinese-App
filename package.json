@@ -31,7 +31,6 @@
     "autoprefixer": "^10.5.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
-    "lodash": "^4.17.15",
     "lucide-react": "^0.575.0",
     "next": "^16.2.7",
     "pinyin-pro": "^3.29.4",
