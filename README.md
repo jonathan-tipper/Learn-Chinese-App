@@ -178,11 +178,17 @@ background uses the default dark colour in `public/manifest.json`.
 ## Quality checks
 
 ```bash
+npm ci
 npm run typecheck
 npm run lint
 npm test
 npm run build
+npm run typecheck:routes
+npm run review:dependencies -- origin/main
 ```
+
+The same commands run on every pull request, without credentials. [Merge checks](docs/merge-checks.md)
+covers the required checks, how to enable them and how to accept a dependency advisory.
 
 ## Model choice
 

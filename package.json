@@ -8,6 +8,8 @@
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "rm -rf .next/types .next/dev/types && tsc --noEmit",
+    "typecheck:routes": "test -f .next/types/validator.ts && tsc --noEmit",
+    "review:dependencies": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/review-dependencies.ts",
     "test": "vitest run"
   },
   "dependencies": {
