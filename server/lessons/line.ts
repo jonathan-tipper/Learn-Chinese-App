@@ -17,7 +17,7 @@ const READINGS: Record<string, string> = {
   有空: "yǒu kòng", 没空: "méi kòng", 抽空: "chōu kòng", 空位: "kòng wèi",
   请假: "qǐng jià", 天假: "tiān jià", 放假: "fàng jià", 假期: "jià qī",
   现在不在: "xiàn zài bú zài", 进不去: "jìn bu qù", 进不来: "jìn bu lái", 听不懂: "tīng bu dǒng", 看不懂: "kàn bu dǒng",
-  来不及: "lái bu jí", 对不起: "duì bu qǐ"
+  嗨: "hāi", 来不及: "lái bu jí", 对不起: "duì bu qǐ"
 };
 const LONGEST_READING = Math.max(...Object.keys(READINGS).map((word) => word.length));
 
@@ -27,7 +27,7 @@ function applyReadings(characters: string[], readings: string[]) {
   const result = [...readings];
   for (let index = 0; index < characters.length;) {
     let matched = 1;
-    for (let length = Math.min(LONGEST_READING, characters.length - index); length > 1; length--) {
+    for (let length = Math.min(LONGEST_READING, characters.length - index); length > 0; length--) {
       const reading = READINGS[characters.slice(index, index + length).join("")];
       if (!reading) continue;
       reading.split(" ").forEach((syllable, offset) => { result[index + offset] = syllable; });
@@ -43,8 +43,12 @@ function applyReadings(characters: string[], readings: string[]) {
     if (char === "得" && result[index] === "dé" && result[index - 1] && !"获取值".includes(previous)) {
       result[index] = NEEDS_TO.has(previous) ? "děi" : "de";
     }
-    // The measure word is unstressed after a number: 三个人 is "sān ge rén".
-    if (char === "个" && previous && "两二三四五六七八九十几半多".includes(previous)) result[index] = "ge";
+    // The measure word is unstressed: 三个人 is "sān ge rén", 改个时间 is "gǎi ge shí jiān". 个人 and 个性 are not.
+    if (char === "个" && previous && /\p{Script=Han}/u.test(previous) && previous !== "各") {
+      const next = characters[index + 1] ?? "";
+      const counted = "一两二三四五六七八九十几半多这那哪".includes(previous);
+      if (!"性子体别".includes(next) && (next !== "人" || counted)) result[index] = "ge";
+    }
     // 哪儿 is one syllable, nǎr.
     if (char === "儿" && previous && "哪这那会点事玩".includes(previous)) result[index] = "r";
   });

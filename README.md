@@ -229,10 +229,11 @@ The catalogue is local and doesn't check project access. Unknown stored IDs and 
 environment defaults fall back to supported models. New unsupported selections return HTTP 400.
 No database migration is needed. Previous usage records, plans and cached cards stay intact.
 
-Luna uses `none` for reasoning effort. Terra uses `high` unless the server selects `xhigh`.
+Luna uses `none` for reasoning effort. Terra uses `high` unless the server selects `xhigh`, except for
+lessons and weekly plans, which use `low`: on 23 December 2026, `high` ran past their time limits and `low` took 10 to 14 seconds.
 The app omits temperature for Terra. Verify mode changes the prompt on both models.
 The [output limit includes reasoning](https://developers.openai.com/api/docs/guides/reasoning).
-The server adds 4,096 tokens at `high` or 6,144 at `xhigh` to each task's output limit.
+The server adds 1,024 tokens at `low`, 4,096 at `high` or 6,144 at `xhigh` to each task's output limit.
 These are ceilings. Check latency, completion rate and cost per lesson before increasing effort.
 
 The server sends the relevant learner context, including recent messages and selected memories,

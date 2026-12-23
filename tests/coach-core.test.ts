@@ -284,7 +284,7 @@ describe("coach core", () => {
       const onboarding = await saveProfile();
       expect(onboarding.firstWeekPlan[0]).toContain("Focus day 1");
       expect(calls[0]).toMatchObject({
-        model: "gpt-6.1-terra", reasoning: { effort: "high" }, text: { format: { name: "learning_plan" } }
+        model: "gpt-6.1-terra", reasoning: { effort: "low" }, text: { format: { name: "learning_plan" } }
       });
       expect(calls[0]).not.toHaveProperty("temperature");
 

@@ -114,7 +114,7 @@ function buildLessonPrompt(brief: LessonBrief) {
     "- Avoid lines that mark a learner out, such as 你好吗, 我很好 or 哪里哪里. If a common textbook line would sound off here, say so in that phrase's note.",
     "- The other person must sound real: their questions, shortcuts and set phrases, even when the learner did not ask for them.",
     `- ${LENGTHS[level]}`,
-    "- Simplified characters. No pinyin or English inside hanzi fields. No invented facts about real people or businesses.",
+    "- Simplified characters with normal punctuation, including at the end of a sentence. No pinyin or English inside hanzi fields. No invented facts about real people or businesses.",
     "",
     "Fields:",
     "- title: up to 6 English words. scene: 2 sentences to \"you\". partner: who they talk to, in English, up to 3 words.",
@@ -122,7 +122,7 @@ function buildLessonPrompt(brief: LessonBrief) {
     "- tips: 2-3 facts about manners or how this works in China that change what the learner should do.",
     `- phrases: ${count} lines the learner will want to say, most useful first. note: when to use it, how to adapt it, or what it replaces.`,
     `- exchanges: ${count} turns in the order they would happen. heard: the other person's line. cue: what the learner should get across, in English, without giving the Chinese. reply: a natural answer.`,
-    "- reading: a real thing they would have to read here (sign, menu, form, text message, app notice): 3-4 lines, one English question with 3 options that can only be answered by reading it, the index of the right option, and an explanation naming the key words.",
+    "- reading: a real thing they would have to read here (sign, menu, form, text message, app notice): 3-4 lines, one English question with 3 options that can only be answered by reading it, the index of the right option counting from 0, and an explanation for the learner naming the key words. The learner never sees the index, so do not mention it.",
     "- writing: a short message they might really send in this situation, a sample answer, and 2 useful characters from the lesson to write by hand."
   ].filter((part) => part !== "").join("\n");
 }
@@ -133,6 +133,8 @@ export async function generateLessonContent(userId: string, brief: LessonBrief, 
   const result = await chatComplete({
     spend: { userId, purpose: "SituationLesson" },
     model,
+    // Measured: "high" had written nothing after 55 seconds. "low" finished in 13 and reads as naturally.
+    effort: "low",
     format: contentFormat,
     temperature: 0.5,
     maxTokens: 3000,
@@ -172,8 +174,9 @@ function toFeedback(raw: { verdict: Feedback["verdict"]; better: string | null; 
 const FEEDBACK_RULES = [
   "verdict: natural = a local could have said it; understood = the point comes across but it is off; unclear = a local would not follow it.",
   "better: the most natural way to say what they meant, only when it differs in a way that matters. Otherwise null. betterEnglish translates it.",
-  "note: one short English sentence on the single most useful thing. Be honest and specific. Do not praise something that is wrong, and do not correct missing punctuation or small slips a phone would make.",
-  "The learner may type pinyin or have speech turned into the wrong characters with the same sound. Judge what they meant to say. If they wrote English, use verdict unclear and give the Chinese in better."
+  "note: one short sentence, always in English, on the single most useful thing. Be honest and specific. Do not praise something that is wrong, and do not mention missing punctuation.",
+  "Judge the sound, not the spelling. Learners also answer in pinyin, and speech recognition picks wrong characters with the right sound, such as 三分塘 for 三分糖. If it would be right said aloud, use verdict natural, leave better null and do not mention the spelling.",
+  "If they wrote English, use verdict unclear, put the Chinese in better and say in note that this is how to say it."
 ].join("\n");
 
 /** What the other person said last. */

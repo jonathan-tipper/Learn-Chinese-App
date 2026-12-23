@@ -31,8 +31,8 @@ import { getDailyLesson, getLesson, insertLesson, listLessons, removeLesson, upd
 
 /** Short, because a ready-made lesson can take over. */
 const DAILY_TIMEOUT_MS = 40_000;
-/** Nothing can replace the learner's own situation, so wait. Kept below the routes' 120 seconds. */
-const SITUATION_TIMEOUT_MS = 110_000;
+/** Nothing can replace the learner's own situation, so allow several times the usual 13 seconds. */
+const SITUATION_TIMEOUT_MS = 60_000;
 
 function newLesson(input: Pick<Lesson, "userId" | "kind" | "source" | "content"> & Partial<Lesson>): Lesson {
   const now = new Date().toISOString();

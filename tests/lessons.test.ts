@@ -67,7 +67,7 @@ async function create(body: Record<string, unknown>) {
 /** Answers each request with the next reply. An Error stands for an outage. */
 function mockModel(...replies: unknown[]) {
   setKey("test-key");
-  const bodies: Array<{ model: string; input: Array<{ role: string; content: string }> }> = [];
+  const bodies: Array<{ model: string; reasoning: { effort: string }; input: Array<{ role: string; content: string }> }> = [];
   globalThis.fetch = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
     bodies.push(JSON.parse(String(init?.body)));
     const reply = replies.length > 1 ? replies.shift() : replies[0];
@@ -116,7 +116,10 @@ describe("pinyin", () => {
     ["你说得不错。", "nǐ shuō de bú cuò."],
     ["我得走了。", "wǒ děi zǒu le."],
     ["你在哪儿？", "nǐ zài nǎr?"],
-    ["我们三个人。", "wǒ men sān ge rén."]
+    ["我们三个人。", "wǒ men sān ge rén."],
+    ["嗨！", "hāi!"],
+    ["想改个预约。", "xiǎng gǎi ge yù yuē."],
+    ["这是我个人的。", "zhè shì wǒ gè rén de."]
   ])("reads %s as spoken", (hanzi, expected) => {
     expect(pinyinText(toLine(hanzi, ""))).toBe(expected);
   });
@@ -173,6 +176,7 @@ describe("generated lessons", () => {
     const { lesson } = await create({ request: "Complain to my landlord about a leaking tap" });
     expect(lesson.source).toBe("generated");
     expect(bodies[0].model).toBe(env.openaiComplexModel);
+    expect(bodies[0].reasoning.effort).toBe("low");
     expect(bodies[0].input.at(-1)!.content).toContain("<situation>Complain to my landlord about a leaking tap</situation>");
     expect(await listMemories(learner)).toHaveLength(1);
 

@@ -121,7 +121,7 @@ export default function PreparePage() {
                     {preparing ? "Writing your lesson…" : "Prepare me"}
                   </Button>
                 </div>
-                {preparing && <p role="status" className="text-sm text-muted-foreground">This can take a minute or two. Your lesson opens when it is ready.</p>}
+                {preparing && <p role="status" className="text-sm text-muted-foreground">This usually takes about 15 seconds. Your lesson opens when it is ready.</p>}
               </>
             )}
           </form>
