@@ -162,6 +162,18 @@ describe("library", () => {
 });
 
 describe("generated lessons", () => {
+  it.each(LIBRARY_TOPICS.map((topic) => topic.id))("holds %s to the rules for written lessons", (id) => {
+    expect(() => normalizeLessonContent(libraryLesson(id))).not.toThrow();
+  });
+
+  it("asks once more when a lesson is not usable", async () => {
+    const bodies = mockModel({ ...generated, tips: ["先说你要什么。", "再说谢谢。"] }, generated);
+    const { status, lesson } = await create({ request: "My tap leaks and I need to call the landlord" });
+    expect(status).toBe(200);
+    expect(lesson.content.tips).toEqual(generated.tips);
+    expect(bodies).toHaveLength(2);
+  });
+
   it("adds pinyin and only keeps writing characters from the lesson", () => {
     const content = normalizeLessonContent(generated);
     expect(content.phrases[0].pinyin.filter(Boolean)).toHaveLength(6);
@@ -170,6 +182,8 @@ describe("generated lessons", () => {
 
   it.each([
     ["pinyin inside Chinese", { phrases: [{ ...generated.phrases[0], hanzi: "水龙头 (lóngtóu)" }, ...generated.phrases.slice(1)] }],
+    ["advice written in Chinese", { tips: ["点单时直接说饮料名和大小就行，不用先说“我要”。", "Say when."] }],
+    ["notes that slip into Chinese", { reading: { ...generated.reading, explain: "“冰美式”是 iced Americano，“大杯”是 large size；对应价格是 28 元。" } }],
     ["repeated reading options", { reading: { ...generated.reading, options: ["50", "50", "5"] } }],
     ["too few different lines to listen for", { exchanges: generated.exchanges.map((item) => ({ ...item, heard: generated.exchanges[0].heard })) }]
   ])("rejects %s", (_name, change) => {

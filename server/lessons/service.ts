@@ -96,7 +96,7 @@ async function dailyContent(userId: string, profile: Profile | null): Promise<Pi
   if (plan && isOpenAIEnabled()) {
     try {
       const situation = `${plan.item.title}. ${plan.item.canDo}. ${plan.item.lessonFocus}`;
-      const content = await generateLessonContent(userId, { situation, profile, vocab: await recentVocab(userId), mistakes: await mistakesForPrompt(userId) }, env.openaiSimpleModel, DAILY_TIMEOUT_MS);
+      const content = await generateLessonContent(userId, { situation, profile, vocab: await recentVocab(userId), mistakes: await mistakesForPrompt(userId) }, env.openaiComplexModel, DAILY_TIMEOUT_MS);
       return { source: "generated", content };
     } catch (error) {
       // There is always a lesson today, even when the model is down or the allowance is spent.

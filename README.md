@@ -131,7 +131,9 @@ required for the v0.2 features to persist:
 
 - `server/lessons/library.ts`: ready-made situations, written by hand. They need no model call.
 - `server/agents/lessonCoach.ts`: writes lessons, plays the other person and checks messages.
-  Own situations use the complex model. Daily lessons, rehearsals and checks use the simple one.
+  Lessons use the complex model: about 13 seconds and 1 US cent each. Rehearsals and checks use the
+  simple one. A lesson with explanations in Chinese or pinyin among the characters is rejected and
+  written once more if there is time.
 - `server/lessons/service.ts`: progress, sessions, review cards and plan completion.
 - Pinyin comes from a dictionary with corrections in `server/lessons/line.ts`, not from the model.
 

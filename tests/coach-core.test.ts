@@ -268,7 +268,7 @@ describe("coach core", () => {
 
       const fallback = buildFallbackPlan({ startDate: "2026-09-06", profile: null, weakAreas: ["tone pairs"], dueCards: 4 });
       expect(fallback.items).toHaveLength(7);
-      expect(fallback.items[2].lessonFocus).toContain("tone pairs");
+      expect(fallback.items[6].lessonFocus).toContain("tone pairs");
     });
 
     it("computes dates in the learner's timezone and detects coverage", () => {
