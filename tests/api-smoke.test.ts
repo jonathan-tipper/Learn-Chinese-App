@@ -470,7 +470,7 @@ describe("API smoke", () => {
 
     expect(response.status).toBe(400);
     const data = await response.json();
-    expect(data.error).toBe("sessionId: Invalid uuid");
+    expect(data.error).toBe("sessionId: Invalid UUID");
     expect(data.error).not.toContain("22P02");
   });
 
