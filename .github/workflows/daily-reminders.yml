@@ -15,8 +15,22 @@ jobs:
         env:
           APP_URL: ${{ vars.APP_URL || 'https://learn-chinese-app.vercel.app' }}
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        # Routine output is aggregate counts only. The response body is parsed for numeric
+        # counts and a known outcome, then discarded; it is never printed.
         run: |
-          if [ -z "$CRON_SECRET" ]; then echo "CRON_SECRET secret is not set"; exit 1; fi
-          curl --fail --silent --show-error --max-time 120 \
+          if [ -z "$CRON_SECRET" ]; then echo "Reminder run not attempted: CRON_SECRET is not set"; exit 1; fi
+          body="$(mktemp)"
+          trap 'rm -f "$body"' EXIT
+          status="$(curl --silent --max-time 120 --output "$body" --write-out '%{http_code}' \
             -H "Authorization: Bearer $CRON_SECRET" \
-            "$APP_URL/api/push/daily"
+            "$APP_URL/api/push/daily")" || status="000"
+          summary="$(jq -r '
+            select(.outcome | IN("success", "no_eligible", "dry_run", "push_unconfigured", "partial_failure", "failed"))
+            | "outcome=\(.outcome) considered=\(.counts.considered | tonumber) eligible=\(.counts.eligible | tonumber) sent=\(.counts.sent | tonumber) skipped=\(.counts.skipped | tonumber) failed=\(.counts.failed | tonumber)"
+          ' "$body" 2>/dev/null)" || summary=""
+          if [ "$status" = "200" ] && [ -n "$summary" ]; then
+            echo "Reminder run: $summary"
+            exit 0
+          fi
+          echo "Reminder run failed: HTTP $status${summary:+ $summary}"
+          exit 1

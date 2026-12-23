@@ -65,6 +65,11 @@ export interface ReminderCandidate {
 
 /** Decide who should be nudged right now. Pure apart from store reads. */
 export async function collectReminderCandidates(now = new Date()): Promise<ReminderCandidate[]> {
+  return (await collectReminderRun(now)).candidates;
+}
+
+/** Candidates for this hour plus how many learners with reminders were considered. */
+export async function collectReminderRun(now = new Date()): Promise<{ considered: number; candidates: ReminderCandidate[] }> {
   const profiles = await listProfilesWithReminders();
   const candidates: ReminderCandidate[] = [];
 
@@ -96,7 +101,7 @@ export async function collectReminderCandidates(now = new Date()): Promise<Remin
     });
   }
 
-  return candidates;
+  return { considered: profiles.length, candidates };
 }
 
 export async function markReminderSent(profile: Profile, localDate: string) {
