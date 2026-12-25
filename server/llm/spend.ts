@@ -22,14 +22,15 @@ export interface SpendReceipt {
   unknown(): void;
 }
 
-function secondsToUtcMidnight(now = Date.now()) {
-  return Math.max(1, Math.ceil((86_400_000 - (now % 86_400_000)) / 1000));
+function secondsToNextUtcMonth(now = new Date()) {
+  const next = Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1);
+  return Math.max(1, Math.ceil((next - now.getTime()) / 1000));
 }
 
 function denial(code: SpendDenialCode) {
   switch (code) {
     case "SPEND_LIMIT":
-      return new SpendDeniedError(code, "You’ve reached today’s coaching limit. Saved lessons and reviews still work. It resets at 00:00 UTC.", 429, secondsToUtcMidnight());
+      return new SpendDeniedError(code, "You’ve reached this month’s coaching limit. Saved lessons and reviews still work. It resets on the 1st, at 00:00 UTC.", 429, secondsToNextUtcMonth());
     case "SPEND_CONCURRENCY":
       return new SpendDeniedError(code, "The coach is still working on your other requests. Try again in a moment.", 429, 10);
     case "SPEND_STOPPED":
@@ -62,7 +63,7 @@ async function admit(context: SpendContext, amountMicros: number, operationKey: 
       ...context,
       operationKey,
       amountMicros,
-      dailyLimitMicros: config.dailyLimitMicros,
+      monthlyLimitMicros: config.monthlyLimitMicros,
       maxConcurrent: config.maxConcurrent,
       ttlSeconds: RESERVATION_TTL_SECONDS,
       dryRun
