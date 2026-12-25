@@ -18,6 +18,8 @@ import {
 } from "lucide-react";
 import { loadSpeechAudio } from "@/lib/speech-audio";
 import { authedFetch } from "@/lib/authed-fetch";
+import { isSubmitKey, isTyping } from "@/lib/keyboard";
+import { useSpeechRecognition } from "@/lib/use-speech-recognition";
 import type { PronunciationScore, SpeakingPrompt, SyllableStatus } from "@/lib/pronunciation";
 import { drainQueue, enqueueGrade } from "@/lib/srs-queue";
 import { getBrowserAccessToken } from "@/lib/suite-auth";
@@ -30,32 +32,6 @@ import { Separator } from "@/components/ui/separator";
 import { cn } from "@/lib/utils";
 
 type Card = { id: string; prompt: string; answer: string; hints: string[] };
-
-type SpeechRecognitionResultEventLike = {
-  results?: ArrayLike<ArrayLike<{ transcript?: string }>>;
-};
-type SpeechRecognitionErrorEventLike = Event & {
-  error?: string;
-  message?: string;
-};
-type BrowserSpeechRecognitionLike = {
-  lang: string;
-  continuous?: boolean;
-  interimResults?: boolean;
-  maxAlternatives?: number;
-  onresult: ((event: SpeechRecognitionResultEventLike) => void) | null;
-  onerror: ((event: SpeechRecognitionErrorEventLike) => void) | null;
-  onend: (() => void) | null;
-  onnomatch?: (() => void) | null;
-  start: () => void;
-  stop?: () => void;
-  abort?: () => void;
-};
-type BrowserSpeechRecognitionConstructor = new () => BrowserSpeechRecognitionLike;
-type SpeechRecognitionWindow = Window & {
-  SpeechRecognition?: BrowserSpeechRecognitionConstructor;
-  webkitSpeechRecognition?: BrowserSpeechRecognitionConstructor;
-};
 
 const characterQuestions = [
   { hanzi: "你", pinyin: "ni3", meaning: "you" },
@@ -129,30 +105,6 @@ function isMalformedCard(prompt: string, answer: string): boolean {
   return cleanedPrompt === cleanedAnswer || (CJK_RE.test(cleanedAnswer) && !/[a-zA-Z]/.test(cleanedAnswer));
 }
 
-function getSpeechRecognitionErrorMessage(event: SpeechRecognitionErrorEventLike): string {
-  switch (event.error) {
-    case "not-allowed":
-    case "service-not-allowed":
-      return "Microphone access was blocked. Allow microphone access and try again.";
-    case "no-speech":
-      return "No speech was detected. Try again in a quieter spot.";
-    case "audio-capture":
-      return "No microphone was detected. Check your microphone input and try again.";
-    case "network":
-      return "Speech recognition could not reach the browser speech service. Check your connection or VPN and try again.";
-    case "language-not-supported":
-      return "Mandarin speech recognition is not available in this browser. Try Chrome, Edge, or Safari.";
-    case "aborted":
-      return "Listening was cancelled before anything was captured.";
-    case "bad-grammar":
-      return "Speech recognition could not start with the current grammar settings. Try again.";
-    default:
-      return event.error
-        ? `Speech input failed with browser error "${event.error}". Try again.`
-        : "Speech input stopped before anything was captured. Try again.";
-  }
-}
-
 export default function ReviewPage() {
   const [cards, setCards] = useState<Card[]>([]);
   const [completedCount, setCompletedCount] = useState(0);
@@ -164,8 +116,7 @@ export default function ReviewPage() {
   });
   const [isLoading, setIsLoading] = useState(false);
   const [spokenText, setSpokenText] = useState("");
-  const [isListening, setIsListening] = useState(false);
-  const [speechError, setSpeechError] = useState("");
+  const [scoreError, setScoreError] = useState("");
   const [prompts, setPrompts] = useState<SpeakingPrompt[]>([]);
   const [promptIndex, setPromptIndex] = useState(0);
   const [promptsLoading, setPromptsLoading] = useState(true);
@@ -177,8 +128,6 @@ export default function ReviewPage() {
   const [charFeedback, setCharFeedback] = useState<"correct" | "wrong" | null>(null);
   const [ttsLoadingId, setTtsLoadingId] = useState<string | null>(null);
   const ttsAudioRef = useRef<HTMLAudioElement | null>(null);
-  const speechRecognitionRef = useRef<BrowserSpeechRecognitionLike | null>(null);
-  const speechStopRequestedRef = useRef(false);
 
   async function playTts(cardId: string, text: string) {
     // Stop any currently playing audio
@@ -251,12 +200,12 @@ export default function ReviewPage() {
         body: JSON.stringify({ target, transcript, ...(sessionId ? { sessionId } : {}) })
       });
       if (!response.ok) {
-        setSpeechError("Could not score that attempt. Try again.");
+        setScoreError("Could not score that attempt. Try again.");
         return;
       }
       setScoreResult(await response.json() as PronunciationScore);
     } catch {
-      setSpeechError("Could not reach the pronunciation coach. Check your connection and try again.");
+      setScoreError("Could not reach the pronunciation coach. Check your connection and try again.");
     } finally {
       setIsScoring(false);
     }
@@ -264,7 +213,8 @@ export default function ReviewPage() {
 
   function nextPrompt() {
     setSpokenText("");
-    setSpeechError("");
+    setScoreError("");
+    speech.clearError();
     setScoreResult(null);
     setPromptIndex((index) => index + 1);
   }
@@ -286,13 +236,6 @@ export default function ReviewPage() {
     // Also drain immediately in case we loaded the page with queued grades and are now online
     if (navigator.onLine) void handleOnline();
     return () => window.removeEventListener("online", handleOnline);
-  }, []);
-
-  useEffect(() => {
-    return () => {
-      speechRecognitionRef.current?.abort?.();
-      speechRecognitionRef.current = null;
-    };
   }, []);
 
   async function loadDue() {
@@ -363,6 +306,8 @@ export default function ReviewPage() {
 
   useEffect(() => {
     function handleGradeShortcut(event: KeyboardEvent) {
+      // Tone numbers such as "ni3" must never grade the card behind the input.
+      if (event.repeat || event.metaKey || event.ctrlKey || event.altKey || isTyping(event)) return;
       const firstCard = cards[0];
       if (!firstCard || !revealedCards.has(firstCard.id)) return;
 
@@ -392,69 +337,18 @@ export default function ReviewPage() {
     });
   }
 
+  const speech = useSpeechRecognition((transcript) => {
+    setSpokenText(transcript);
+    if (currentPrompt) void scoreTranscript(transcript, currentPrompt.hanzi);
+  });
+  const isListening = speech.listening;
+  const speechError = speech.error || scoreError;
+
   function startSpeechInput() {
-    if (isListening) {
-      speechStopRequestedRef.current = true;
-      speechRecognitionRef.current?.stop?.();
-      setIsListening(false);
-      return;
-    }
-
-    const SpeechRecognition = (window as SpeechRecognitionWindow).SpeechRecognition
-      ?? (window as SpeechRecognitionWindow).webkitSpeechRecognition;
-    if (!SpeechRecognition) {
-      setSpeechError("Speech input is unavailable in this browser. Try Chrome, Edge, or Safari with microphone access enabled.");
-      return;
-    }
-
-    const recognition = new SpeechRecognition();
-    recognition.lang = "zh-CN";
-    recognition.continuous = false;
-    recognition.interimResults = false;
-    recognition.maxAlternatives = 1;
-    recognition.onresult = (event) => {
-      speechStopRequestedRef.current = false;
-      const transcript = event.results?.[0]?.[0]?.transcript ?? "";
-      if (transcript.trim()) {
-        setSpokenText(transcript);
-        setSpeechError("");
-        if (currentPrompt) void scoreTranscript(transcript, currentPrompt.hanzi);
-      } else {
-        setSpeechError("No speech was captured. Try again in a quieter spot.");
-      }
-      setIsListening(false);
-    };
-    recognition.onerror = (event) => {
-      if (!(speechStopRequestedRef.current && event.error === "aborted")) {
-        setSpeechError(getSpeechRecognitionErrorMessage(event));
-      }
-      speechStopRequestedRef.current = false;
-      setIsListening(false);
-    };
-    recognition.onnomatch = () => {
-      speechStopRequestedRef.current = false;
-      setSpeechError("No Mandarin phrase was recognized. Try speaking a little more slowly.");
-      setIsListening(false);
-    };
-    recognition.onend = () => {
-      speechStopRequestedRef.current = false;
-      setIsListening(false);
-      speechRecognitionRef.current = null;
-    };
-
-    try {
-      speechRecognitionRef.current = recognition;
-      speechStopRequestedRef.current = false;
-      setSpeechError("");
-      setSpokenText("");
-      recognition.start();
-      setIsListening(true);
-    } catch {
-      speechRecognitionRef.current = null;
-      speechStopRequestedRef.current = false;
-      setIsListening(false);
-      setSpeechError("Speech input could not start. Check microphone permissions and try again.");
-    }
+    if (isListening) return speech.stop();
+    setScoreError("");
+    setSpokenText("");
+    speech.start();
   }
 
   function checkCharacterAnswer() {
@@ -742,7 +636,7 @@ export default function ReviewPage() {
                   className="text-muted-foreground"
                   onClick={() => {
                     setSpokenText("");
-                    setSpeechError("");
+                    setScoreError("");
                     setScoreResult(null);
                   }}
                 >
@@ -841,7 +735,7 @@ export default function ReviewPage() {
               <Input
                 value={characterInput}
                 onChange={(e) => setCharacterInput(e.target.value)}
-                onKeyDown={(e) => { if (e.key === "Enter") checkCharacterAnswer(); }}
+                onKeyDown={(e) => { if (isSubmitKey(e)) checkCharacterAnswer(); }}
                 placeholder="Type pinyin + tone…"
                 className={cn(
                   "flex-1 transition-colors",

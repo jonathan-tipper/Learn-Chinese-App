@@ -13,6 +13,8 @@ import {
   saveLearningPlan,
   updateLearningPlan
 } from "@/server/store";
+import { upcomingSituations } from "@/lib/lesson";
+import { listLessons } from "@/server/store/lessons";
 import { chatComplete, zodTextFormat, parseJsonObject } from "@/server/llm/openai";
 
 /**
@@ -61,6 +63,8 @@ export interface PlannerContext {
   vocabMastered: number;
   recentVocab: string[];
   previousPlan: LearningPlan | null;
+  /** Real situations the learner is preparing for, soonest first. */
+  upcoming: string[];
   startDate: string;
 }
 
@@ -207,6 +211,7 @@ function buildPlannerPrompt(context: PlannerContext) {
     `Review state: ${context.dueCards} cards due, ${context.vocabLearning} words in learning, ${context.vocabMastered} mastered.`,
     `Recently met vocabulary: ${context.recentVocab.length ? context.recentVocab.join(", ") : "none yet"}.`,
     `Weak areas: ${context.weakAreas.length ? context.weakAreas.join(", ") : "none identified"}.`,
+    context.upcoming.length ? `Situations they are preparing for: ${context.upcoming.join("; ")}.` : "",
     "Recent sessions:",
     describeSessions(context.recentSessions),
     "Previous plan:",
@@ -217,6 +222,7 @@ function buildPlannerPrompt(context: PlannerContext) {
     "- Anchor every day in the learner's real goals and interests; name concrete situations, not abstract grammar labels.",
     "- Progress across the week: introduce, then recombine, then a realistic roleplay, and finish with a review day.",
     "- Reuse recently met vocabulary before adding lots of new words. Spend at least one day on weak areas if any.",
+    ...(context.upcoming.length ? ["- Build up to each situation they are preparing for, with a rehearsal the day before. Do not plan it after its date."] : []),
     "- Mix modalities across the week from: speaking, listening, reading, writing, review.",
     "- canDo must start with 'I can' and describe a real-life outcome.",
     "Return JSON only: {\"rationale\": \"<=50 words on why this week looks like this\", \"items\": [7 × {\"day\": 1-7, \"title\": \"<=6 words\", \"canDo\": \"I can ...\", \"lessonFocus\": \"<=25 words\", \"reviewFocus\": \"<=15 words\", \"modalities\": [..], \"reason\": \"<=20 words tied to this learner\", \"estimatedMinutes\": number}]}"
@@ -224,14 +230,17 @@ function buildPlannerPrompt(context: PlannerContext) {
 }
 
 async function loadPlannerContext(userId: string, previousPlan: LearningPlan | null, profile: Profile | null): Promise<PlannerContext> {
-  const [sessions, progress, vocab] = await Promise.all([
+  const startDate = localDateString(new Date(), profile?.timezone);
+  const [sessions, progress, vocab, lessons] = await Promise.all([
     listSessionsByUser(userId),
     computeProgressSummary(userId),
-    listVocabItems(userId).catch(() => [])
+    listVocabItems(userId).catch(() => []),
+    listLessons(userId).catch(() => [])
   ]);
 
   return {
     profile,
+    upcoming: upcomingSituations(lessons, startDate).slice(0, 3).map((lesson) => `${lesson.content.title} on ${lesson.eventDate}`),
     recentSessions: sessions,
     weakAreas: progress.weakAreas,
     dueCards: progress.dueCards,
@@ -239,7 +248,7 @@ async function loadPlannerContext(userId: string, previousPlan: LearningPlan | n
     vocabMastered: progress.vocabMastered,
     recentVocab: vocab.slice(0, 15).map((item) => item.hanzi),
     previousPlan,
-    startDate: localDateString(new Date(), profile?.timezone)
+    startDate
   };
 }
 
@@ -276,6 +285,8 @@ async function generatePlan(userId: string, context: PlannerContext, keepOnDenia
     const result = await chatComplete({
       spend: { userId, purpose: "CurriculumPlanner" },
       model: env.openaiComplexModel,
+      // Measured: "high" ran past the timeout, so learners got the template instead of their own plan.
+      effort: "low",
       format: planFormat,
       temperature: 0.4,
       maxTokens: 1800,

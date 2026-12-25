@@ -8,7 +8,7 @@ import {
   listSessionMessages,
   logAgentRun
 } from "@/server/store";
-import { estimateSessionDurationSec, isStaleSession } from "@/server/store/sessionActivity";
+import { estimateSessionDurationSec, hasPractised, isStaleSession } from "@/server/store/sessionActivity";
 import type { SessionRecord } from "@/lib/types";
 
 const PLACEHOLDER_SUMMARIES = new Set(["session complete", "practice session", ""]);
@@ -32,7 +32,7 @@ export async function closeStaleSessions(userId: string, now = Date.now()) {
   let summarizedOne = false;
 
   for (const session of stale) {
-    const hasActivity = (session.metrics?.messageCount ?? 0) > 0 || (session.metrics?.tonePracticeAttempts?.length ?? 0) > 0;
+    const hasActivity = hasPractised(session);
     const endedAt = session.metrics?.lastActivityAt ?? session.startedAt;
     const durationSec = estimateSessionDurationSec(session, { endedAt });
 

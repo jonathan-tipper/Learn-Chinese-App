@@ -106,6 +106,11 @@ export async function recordPronunciationAttempts(
     : inMemory.recordPronunciationAttempts(userId, sessionId, attempts);
 }
 
+/** Counts towards streaks and minutes even if the lesson is never finished. */
+export async function recordLessonStep(sessionId: string) {
+  return shouldUseSupabaseStore() ? supabase.recordLessonStep(sessionId) : inMemory.recordLessonStep(sessionId);
+}
+
 export async function listSessionsByUser(userId: string) {
   return shouldUseSupabaseStore() ? supabase.listSessionsByUser(userId) : inMemory.listSessionsByUser(userId);
 }

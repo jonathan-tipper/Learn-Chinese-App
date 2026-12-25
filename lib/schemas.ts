@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { TonePracticePrompt } from "@/lib/tone-practice";
+import { LESSON_STEPS } from "@/lib/lesson";
 import { SPEECH_VOICES, TEXT_MODELS } from "@/lib/models";
 
 export const sessionStartSchema = z.object({
@@ -70,3 +71,37 @@ export const onboardingSchema = z.object({
   preferredComplexModel: z.enum(TEXT_MODELS).optional(),
   reminderHour: z.number().int().min(0).max(23).nullable().optional()
 });
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+const eventDateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((value) => {
+  const time = Date.parse(`${value}T00:00:00Z`);
+  // A day's grace covers learners west of UTC. The round trip rejects dates like 30 February.
+  return !Number.isNaN(time)
+    && new Date(time).toISOString().startsWith(value)
+    && time >= Date.now() - 2 * DAY_MS
+    && time <= Date.now() + 730 * DAY_MS;
+}, "Choose a date from today up to two years ahead.");
+
+export const lessonCreateSchema = z.union([
+  z.object({ topicId: z.string().min(1).max(40), eventDate: eventDateSchema.optional() }).strict(),
+  z.object({
+    request: z.string().trim().min(8, "Describe the situation in a few more words.").max(500),
+    lastTime: z.string().trim().max(500).optional(),
+    eventDate: eventDateSchema.optional()
+  }).strict()
+]);
+
+export const lessonActionSchema = z.discriminatedUnion("action", [
+  z.object({
+    action: z.literal("step"),
+    step: z.enum(LESSON_STEPS),
+    correct: z.number().int().min(0).max(20),
+    total: z.number().int().min(0).max(20)
+  }),
+  z.object({ action: z.literal("rehearse"), turn: z.number().int().min(0).max(50), message: z.string().trim().min(1).max(300) }),
+  z.object({ action: z.literal("restart") }),
+  z.object({ action: z.literal("write"), text: z.string().trim().min(1).max(300) }),
+  z.object({ action: z.literal("finish") }),
+  z.object({ action: z.literal("reflect"), outcome: z.enum(["well", "mixed", "hard"]), note: z.string().trim().max(500).default("") })
+]);

@@ -1,4 +1,5 @@
 import { resetSpendMemory } from "@/server/store/spendMemory";
+import { resetLessonMemory } from "@/server/store/lessons";
 import { randomUUID } from "crypto";
 import type {
   AgentRun,
@@ -20,6 +21,7 @@ import { repairLegacyCard } from "@/server/store/legacyCards";
 import {
   activeDaysFromSessions,
   computeStreakDays,
+  hasPractised,
   sessionMinutes
 } from "@/server/store/sessionActivity";
 import type { EndSessionOptions } from "@/server/store/contracts";
@@ -102,6 +104,7 @@ const learningPlans = state.learningPlans;
 const characterCards = state.characterCards;
 
 export function resetInMemoryStore() {
+  resetLessonMemory();
   resetSpendMemory();
   sessions.clear();
   messages.clear();
@@ -210,6 +213,13 @@ export function getLastCompletedSession(userId: string) {
   const userSessions = listSessionsByUser(userId).filter((s) => s.endedAt);
   userSessions.sort((a, b) => (b.endedAt ?? "").localeCompare(a.endedAt ?? ""));
   return userSessions[0] ?? null;
+}
+
+export function recordLessonStep(sessionId: string) {
+  const session = sessions.get(sessionId);
+  if (!session) return;
+  const metrics = { ...session.metrics, lessonSteps: (session.metrics?.lessonSteps ?? 0) + 1, lastActivityAt: now() };
+  sessions.set(sessionId, { ...session, metrics });
 }
 
 export function appendMessage(sessionId: string, role: MessageRecord["role"], content: string) {
@@ -484,12 +494,7 @@ export function computeProgressSummary(userId: string) {
 
 /** Shared progress math for both store implementations. */
 export function summarizeProgress(userSessions: SessionRecord[], cards: SrsCard[], dueCount: number) {
-  const activeSessions = userSessions.filter(
-    (s) => s.endedAt
-      || (s.metrics?.messageCount ?? 0) > 0
-      || (s.metrics?.tonePracticeAttempts?.length ?? 0) > 0
-      || (s.metrics?.pronunciationAttempts?.length ?? 0) > 0
-  );
+  const activeSessions = userSessions.filter((s) => s.endedAt || hasPractised(s));
   const totalMinutes = activeSessions.reduce((acc, s) => acc + sessionMinutes(s), 0);
   const weekStartMs = Date.now() - 7 * 24 * 60 * 60 * 1000;
   const weeklySessions = activeSessions.filter((s) => {

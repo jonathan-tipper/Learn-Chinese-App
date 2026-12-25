@@ -42,6 +42,16 @@ const withPWA = withPWAInit({
           cacheableResponse: { statuses: [0, 200] },
         },
       },
+      // ── Stroke order data — never changes ────────────────────────────────
+      {
+        urlPattern: ({ url }) => url.pathname.startsWith("/strokes/"),
+        handler: "CacheFirst",
+        options: {
+          cacheName: "strokes",
+          expiration: { maxEntries: 300 },
+          cacheableResponse: { statuses: [200] },
+        },
+      },
       // ── Static pages — network first, cached for offline ─────────────────
       {
         urlPattern: /^\/(|review|progress|memory)$/,
@@ -63,6 +73,10 @@ const withPWA = withPWAInit({
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // Bundling breaks its optional native helper ("bufferUtil.mask is not a function"), and with it all speech.
+  serverExternalPackages: ["ws"],
+  // Read from disk by character, which file tracing cannot see.
+  outputFileTracingIncludes: { "/strokes/[character]": ["./node_modules/hanzi-writer-data/*.json"] },
   async headers() {
     return [
       {

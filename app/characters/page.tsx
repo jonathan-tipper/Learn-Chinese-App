@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, BookOpen, Loader2, RefreshCw, Search, Sparkles, Type } from "lucide-react";
 import { loadSpeechAudio } from "@/lib/speech-audio";
 import { authedFetch } from "@/lib/authed-fetch";
+import { isSubmitKey } from "@/lib/keyboard";
 import type { CharacterCard, StudiedEntry } from "@/lib/types";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -184,7 +185,7 @@ function CharactersPageContent() {
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             onKeyDown={(event) => {
-              if (event.key === "Enter" && CJK_RE.test(query.trim())) open(query.trim());
+              if (isSubmitKey(event) && CJK_RE.test(query.trim())) open(query.trim());
             }}
             placeholder="Filter by hanzi, pinyin or meaning — or type any character to look it up"
             className="pl-9"

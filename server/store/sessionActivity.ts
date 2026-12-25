@@ -1,5 +1,14 @@
 import type { SessionRecord } from "@/lib/types";
 
+/** Whether the learner did anything, as opposed to only opening a session. */
+export function hasPractised(session: Pick<SessionRecord, "metrics">) {
+  const metrics = session.metrics;
+  return (metrics?.messageCount ?? 0) > 0
+    || (metrics?.lessonSteps ?? 0) > 0
+    || (metrics?.tonePracticeAttempts?.length ?? 0) > 0
+    || (metrics?.pronunciationAttempts?.length ?? 0) > 0;
+}
+
 /** A session with no activity for this long is considered abandoned. */
 export const STALE_SESSION_AFTER_MS = 30 * 60 * 1000;
 /** Duration credited for a session that had activity but no clean end. */
@@ -22,9 +31,7 @@ export function estimateSessionDurationSec(
 ) {
   const startedMs = new Date(session.startedAt).getTime();
   const lastActivity = session.metrics?.lastActivityAt;
-  const hasActivity = (session.metrics?.messageCount ?? 0) > 0
-    || (session.metrics?.tonePracticeAttempts?.length ?? 0) > 0
-    || (session.metrics?.pronunciationAttempts?.length ?? 0) > 0;
+  const hasActivity = hasPractised(session);
 
   if (hasActivity && lastActivity) {
     const activeSec = Math.round((new Date(lastActivity).getTime() - startedMs) / 1000) + MIN_CREDITED_SEC;
@@ -52,11 +59,7 @@ export function activeDaysFromSessions(sessions: SessionRecord[]) {
       days.add(session.startedAt.slice(0, 10));
       continue;
     }
-    if (
-      (session.metrics?.messageCount ?? 0) > 0
-      || (session.metrics?.tonePracticeAttempts?.length ?? 0) > 0
-      || (session.metrics?.pronunciationAttempts?.length ?? 0) > 0
-    ) {
+    if (hasPractised(session)) {
       days.add((session.metrics?.lastActivityAt ?? session.startedAt).slice(0, 10));
     }
   }

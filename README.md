@@ -7,6 +7,12 @@ actually remembers you, plans your week, and streams its answers:
   while the structured lesson (key points, examples, exercise, review items) is still being
   generated from the same model call. The tutor sees up to 12 previous messages, your
   coach style, level, goals, long-term memories, weak areas, review load and today's plan.
+- **Situation coach** — `/prepare` gets you ready for something you will really do. Pick one of
+  ten ready-made situations, or describe your own and say when it is. Every lesson goes through
+  listening, speaking, reading, handwriting and a short message, then a rehearsal with the other
+  person. Phrases and corrections become review cards. Afterwards the coach asks how it went.
+- **Today's lesson** — Home opens one lesson a day in the same format, built from today's plan
+  item. If it cannot be written, a ready-made situation takes its place, so there is always one.
 - **Memory Curator agent** — after each turn a cheap model call extracts durable facts about
   you (life context, goals, struggles) into long-term memory. No more `remember x: y`
   required (though it still works). Everything remains visible and deletable on `/memory`.
@@ -107,6 +113,26 @@ required for the v0.2 features to persist:
 | `20260906000001_learning_plans.sql` | Persisted 7-day curriculum plans |
 | `20260906000002_character_cards.sql` | Shared cache of generated character cards |
 | `20260906000003_close_abandoned_sessions.sql` | One-off: closes historical sessions that were never ended |
+| `20261223000000_lessons.sql` | Situation and daily lessons. Apply it **before** deploying: lessons return 503 without it |
+
+## Lessons
+
+- `server/lessons/library.ts`: ready-made situations, written by hand. They need no model call.
+- `server/agents/lessonCoach.ts`: writes lessons, plays the other person and checks messages.
+  Own situations use the complex model. Daily lessons, rehearsals and checks use the simple one.
+- `server/lessons/service.ts`: progress, sessions, review cards and plan completion.
+- Pinyin comes from a dictionary with corrections in `server/lessons/line.ts`, not from the model.
+
+| When this is unavailable | The learner gets |
+|--------------------------|------------------|
+| Writing today's lesson | The ready-made situation they have gone longest without |
+| Live rehearsal | The prepared script, labelled as one, with sample answers to compare |
+| Message checking | A sample answer to compare with |
+| Generated speech | The device's own Chinese voice |
+| Speech recognition | Typing characters or pinyin, with tone marks, tone numbers or neither |
+
+Stroke data comes from [Make Me a Hanzi](https://github.com/skishore/makemeahanzi) through
+`hanzi-writer-data`, under the Arphic Public License.
 
 ## Agent graph
 
@@ -134,6 +160,9 @@ SSE events from `/api/chat`: `delta` (answer text), `structured` (full lesson pa
 - `POST /api/onboarding/save` (also generates the first weekly plan)
 - `POST /api/session/start` / `POST /api/session/end`
 - `POST /api/chat` (SSE)
+- `GET /api/lessons` (overview) / `POST /api/lessons` (`topicId`, or `request` for your own situation) / `POST /api/lessons/today`
+- `GET|POST|DELETE /api/lessons/{id}` (`POST` takes an `action`: `step`, `rehearse`, `restart`, `write`, `finish` or `reflect`)
+- `GET /strokes/{character}` (stroke order data, public)
 - `GET /api/plan` (returns today's item; generates when missing or expired) / `POST /api/plan` (replan)
 - `GET /api/characters` (studied entries) / `GET /api/characters/{entry}` (card, `?refresh=1` to regenerate)
 - `GET /api/speaking/prompts` (today's speaking phrases, `?refresh=1` for new ones) / `POST /api/speech/score` (syllable-level scoring, records evidence when `sessionId` is given)
@@ -200,10 +229,11 @@ The catalogue is local and doesn't check project access. Unknown stored IDs and 
 environment defaults fall back to supported models. New unsupported selections return HTTP 400.
 No database migration is needed. Previous usage records, plans and cached cards stay intact.
 
-Luna uses `none` for reasoning effort. Terra uses `high` unless the server selects `xhigh`.
+Luna uses `none` for reasoning effort. Terra uses `high` unless the server selects `xhigh`, except for
+lessons and weekly plans, which use `low`: on 23 December 2026, `high` ran past their time limits and `low` took 10 to 14 seconds.
 The app omits temperature for Terra. Verify mode changes the prompt on both models.
 The [output limit includes reasoning](https://developers.openai.com/api/docs/guides/reasoning).
-The server adds 4,096 tokens at `high` or 6,144 at `xhigh` to each task's output limit.
+The server adds 1,024 tokens at `low`, 4,096 at `high` or 6,144 at `xhigh` to each task's output limit.
 These are ceilings. Check latency, completion rate and cost per lesson before increasing effort.
 
 The server sends the relevant learner context, including recent messages and selected memories,

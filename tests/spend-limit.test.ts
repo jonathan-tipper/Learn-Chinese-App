@@ -347,6 +347,8 @@ describe("shared spend limit", () => {
       expect(maxTextCostMicros("gpt-6.1-terra", 1000, 1100)).toBe(1250 + (1100 + 4096) * 5);
       Object.assign(env, { openaiTerraReasoningEffort: "xhigh" });
       expect(maxTextCostMicros("gpt-6.1-terra", 1000, 1100)).toBe(1250 + (1100 + 6144) * 5);
+      expect(maxTextCostMicros("gpt-6.1-terra", 1000, 1100, "low")).toBe(1250 + (1100 + 1024) * 5);
+      expect(maxTextCostMicros("gpt-6-luna", 1000, 1100, "low")).toBe(125 + 550);
       expect(maxTextCostMicros("gpt-6-luna", 1000, 1100)).toBe(125 + 550);
     });
   });
