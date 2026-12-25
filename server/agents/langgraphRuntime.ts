@@ -111,9 +111,11 @@ async function getCheckpointer() {
 }
 
 const MAX_MEMORIES_IN_CONTEXT = 20;
+// A long "remember" command must not crowd out, or price out, every later turn.
+const MAX_MEMORY_CHARS = 500;
 
 export function formatMemoryContext(memories: MemoryItem[]) {
-  return memories.slice(0, MAX_MEMORIES_IN_CONTEXT).map((memory) => `${memory.key}: ${memory.value}`);
+  return memories.slice(0, MAX_MEMORIES_IN_CONTEXT).map((memory) => `${memory.key}: ${memory.value}`.slice(0, MAX_MEMORY_CHARS));
 }
 
 /** Conversation so far, excluding the message currently being answered. */
@@ -158,6 +160,7 @@ export async function resolvePlanFocus(state: { userId: string; planSnippet?: st
 export async function runTutorResponseNode(state: TutorStateType) {
   const sink = getStreamSink(state.runId);
   const result = await generateTutorResponse({
+    userId: state.userId,
     message: state.message,
     intent: state.intent,
     history: state.history ?? [],

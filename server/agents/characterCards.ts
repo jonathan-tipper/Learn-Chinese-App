@@ -214,6 +214,7 @@ export async function getOrCreateCharacterCard(
   const task = (async () => {
     try {
       const result = await chatComplete({
+        spend: { userId: options.userId, purpose: "CharacterCard" },
         model: options.model ?? env.openaiComplexModel,
         format: cardFormat,
         temperature: 0.2,

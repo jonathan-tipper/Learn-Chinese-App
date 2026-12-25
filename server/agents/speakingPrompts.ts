@@ -1,5 +1,6 @@
 import { recordTextUsage } from "@/server/llm/usage";
 import { z } from "zod";
+import { SpendDeniedError } from "@/lib/inference-error";
 import { env, isOpenAIEnabled } from "@/lib/env";
 import type { SpeakingPrompt } from "@/lib/pronunciation";
 import type { LearningPlanItem, Profile } from "@/lib/types";
@@ -99,6 +100,7 @@ export async function getSpeakingPrompts(userId: string, options: { count?: numb
 
   try {
     const result = await chatComplete({
+      spend: { userId, purpose: "SpeakingPrompts" },
       model: env.openaiSimpleModel,
       format: promptFormat,
       temperature: 0.5,
@@ -122,6 +124,8 @@ export async function getSpeakingPrompts(userId: string, options: { count?: numb
     }
     return { prompts, source, cached: false };
   } catch (error) {
+    // An explicit refresh keeps the prompts the learner already has.
+    if (options.force && error instanceof SpendDeniedError) throw error;
     console.warn("Speaking prompts fell back:", error instanceof Error ? error.message : error);
     return { prompts: FALLBACK_PROMPTS.slice(0, count), source: "fallback" as const, cached: false };
   }

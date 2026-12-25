@@ -11,7 +11,7 @@ export const POST = withRequestContext(async (request: Request) => {
   const userId = await getUserIdFromRequest(request);
   const body = await parseBody(request, ttsSchema);
   const started = Date.now();
-  const { audioBase64, voiceId, usage } = await synthesiseSpeech(body, request.signal);
+  const { audioBase64, voiceId, usage } = await synthesiseSpeech(body, { userId, purpose: "Speech" }, request.signal);
   if (usage) {
     await logAgentRun({
       userId,

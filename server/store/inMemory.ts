@@ -1,3 +1,4 @@
+import { resetSpendMemory } from "@/server/store/spendMemory";
 import { randomUUID } from "crypto";
 import type {
   AgentRun,
@@ -101,6 +102,7 @@ const learningPlans = state.learningPlans;
 const characterCards = state.characterCards;
 
 export function resetInMemoryStore() {
+  resetSpendMemory();
   sessions.clear();
   messages.clear();
   memories.clear();

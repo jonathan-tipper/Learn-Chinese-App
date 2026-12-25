@@ -305,6 +305,7 @@ describe("API smoke", () => {
       }))));
 
     const structured = await generateTutorStructuredResponse({
+      userId,
       message: "Why does 谢谢 repeat the syllable?",
       memoryContext: [],
       profileSummary: "No saved profile yet.",

@@ -9,7 +9,7 @@ export const sessionStartSchema = z.object({
 export const sessionEndSchema = z.object({
   sessionId: z.string().uuid(),
   durationSec: z.number().int().nonnegative(),
-  summary: z.string().optional()
+  summary: z.string().max(2000).optional()
 });
 
 export const tonePracticeAttemptSchema = z.object({
@@ -60,10 +60,10 @@ export const ttsSchema = z.object({
 });
 
 export const onboardingSchema = z.object({
-  goals: z.array(z.string()).min(1),
-  interests: z.array(z.string()).default([]),
+  goals: z.array(z.string().max(200)).min(1).max(20),
+  interests: z.array(z.string().max(200)).max(30).default([]),
   level: z.enum(["beginner", "intermediate", "advanced"]),
-  timezone: z.string(),
+  timezone: z.string().max(64),
   coachStyle: z.enum(["strict", "friendly", "playful", "concise"]),
   minutesPerDay: z.number().min(5).max(60),
   preferredSimpleModel: z.enum(TEXT_MODELS).optional(),

@@ -76,6 +76,10 @@ Then open the local URL printed by Next.js.
   - `SESSION_BUDGET_MAX_TOKENS` (defaults to `12000` estimated tokens per session)
   - `SESSION_BUDGET_WARNING_RATIO` (defaults to `0.8`)
   - `SESSION_BUDGET_ESTIMATED_USD_PER_1K_TOKENS` (defaults to `0.001`; an estimate, not billing data)
+- Shared spend limit (see [Spend limit](#spend-limit))
+  - `SPEND_MONTHLY_LIMIT_USD` per learner and UTC calendar month. **Required in preview and production**; `30` locally.
+  - `SPEND_MAX_CONCURRENT` paid calls per learner at once (defaults to `4`)
+  - `SPEND_STOP` set to `true` to refuse all new paid calls
 - Reminders:
   - `CRON_SECRET` (bearer token expected by `/api/push/daily`; the hourly schedule lives in `.github/workflows/daily-reminders.yml` because Vercel Hobby crons are daily-only — set the same value as a GitHub Actions secret)
 
@@ -234,8 +238,49 @@ Per-model USD estimates use standard token prices, including [cache reads and de
 writes](https://developers.openai.com/api/docs/guides/prompt-caching). Output usage already
 includes reasoning tokens. The chat guard
 estimates the next turn before running it. A turn may overshoot, and separate requests such as
-speech and planning sit outside the session limit. Failed calls may still incur charges. Use
+speech and planning sit outside the session limit, but not the shared spend limit below. Failed calls may still incur charges. Use
 OpenAI project usage for billing reconciliation.
+
+### Spend limit
+
+Every paid call (chat and its strict retry, memory extraction, plans, session summaries, recaps,
+character cards, speaking prompts and speech) goes through one meter in `server/llm/spend.ts`. The
+two provider adapters require it, so a new caller cannot skip it. Before each call the meter reserves
+the most the call can cost, atomically and per learner, in Postgres. Afterwards it settles once on the
+usage OpenAI reports. If the outcome is unknown (a timeout, a disconnect or a server error), the full
+reservation is charged. Reservations expire after 5 minutes: that frees the slot, not the cost.
+
+| Code | HTTP | Meaning |
+| --- | --- | --- |
+| `SPEND_LIMIT` | 429 | The learner's allowance is used up until the 1st of next month, 00:00 UTC |
+| `SPEND_CONCURRENCY` | 429 | Too many paid calls in progress |
+| `SPEND_STOPPED` | 503 | The stop is on |
+| `SPEND_UNAVAILABLE` | 503 | The limit is missing or invalid, or the meter cannot be reached |
+
+Each has a `Retry-After` header. Where a local fallback exists (first plan, summaries, recaps and
+speaking prompts), the learner gets that instead. Cached cards, saved plans and reviews keep working.
+
+**Before enabling live traffic**, apply `20261222000000_shared_spend_limit.sql` and
+`20261225000000_monthly_spend_limit.sql` from `supabase/migrations`, choose `SPEND_MONTHLY_LIMIT_USD` and record who owns it. The limit is per learner, so also set a
+project budget in OpenAI.
+
+To stop all new paid calls at once, without a deploy:
+
+```sql
+update learn_chinese.spend_controls set stopped = true, updated_at = now();
+```
+
+To check the meter:
+
+```sql
+select billing_day, purpose, status, count(*),
+       sum(reserved_micros) / 1e6 as reserved_usd, sum(charged_micros) / 1e6 as charged_usd
+from learn_chinese.spend_reservations
+group by 1, 2, 3 order by 1 desc, 2;
+```
+
+A `reserved` row older than 5 minutes was never settled. The logs report `spend_denied` (with its code
+and purpose), `spend_drift` (a charge above its reservation) and `spend_settlement_failed`.
 
 ## Notes
 

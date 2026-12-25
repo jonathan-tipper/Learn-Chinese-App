@@ -44,6 +44,7 @@ export interface TutorHistoryMessage {
 }
 
 export interface TutorGenerationInput {
+  userId: string;
   message: string;
   intent?: string;
   history?: TutorHistoryMessage[];
@@ -65,6 +66,9 @@ export interface TutorGenerationInput {
   signal?: AbortSignal;
 }
 
+/** Prompt building needs no account identity, and must never include one. */
+type TutorPromptInput = Omit<TutorGenerationInput, "userId">;
+
 export interface TutorGenerationResult {
   structured: TutorStructuredResponse;
   model: string;
@@ -73,6 +77,7 @@ export interface TutorGenerationResult {
   costUsd: number;
 }
 
+export const TUTOR_MAX_TOKENS = 1100;
 const MAX_HISTORY_MESSAGES = 12;
 const MAX_HISTORY_CHARS = 700;
 
@@ -157,7 +162,7 @@ const INTENT_GUIDANCE: Record<string, string> = {
   roleplay: "Run a short roleplay. In `answer`, set the scene in one line, speak your first line in Chinese with pinyin and English, then prompt the learner for their reply."
 };
 
-export function buildTutorSystemPrompt(input: TutorGenerationInput) {
+export function buildTutorSystemPrompt(input: TutorPromptInput) {
   const profile = input.profile ?? null;
   const lines: string[] = [
     "You are a personal Mandarin Chinese coach in a daily-practice app. You teach in context, using the learner's real life, and you build on previous turns of this conversation.",
@@ -207,7 +212,7 @@ export function buildTutorSystemPrompt(input: TutorGenerationInput) {
   return lines.join("\n");
 }
 
-export function buildTutorMessages(input: TutorGenerationInput): ChatMessage[] {
+export function buildTutorMessages(input: TutorPromptInput): ChatMessage[] {
   const messages: ChatMessage[] = [{ role: "system", content: buildTutorSystemPrompt(input) }];
 
   const history = (input.history ?? []).slice(-MAX_HISTORY_MESSAGES);
@@ -264,10 +269,11 @@ export async function generateTutorResponse(input: TutorGenerationInput): Promis
   const messages = buildTutorMessages(input);
   const temperature = input.verifyMode ? 0.1 : resolvedModel.complexity === "complex" ? 0.35 : 0.3;
   const baseOptions = {
+    spend: { userId: input.userId, purpose: "TutorResponse" },
     model: resolvedModel.model,
     temperature,
     format: lessonFormat,
-    maxTokens: 1100,
+    maxTokens: TUTOR_MAX_TOKENS,
     signal: input.signal
   };
 

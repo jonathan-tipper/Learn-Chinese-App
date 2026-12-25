@@ -3,7 +3,7 @@ import { errorResponse, ok, withRequestContext } from "@/lib/http";
 import { ensureLearningPlan, planItemForDate } from "@/server/agents/curriculumPlanner";
 
 async function respondWithPlan(userId: string, force: boolean) {
-  const result = await ensureLearningPlan(userId, { force });
+  const result = await ensureLearningPlan(userId, { force, keepOnDenial: force });
   return ok({
     plan: result.plan,
     today: planItemForDate(result.plan, result.todayDate) ?? null,
