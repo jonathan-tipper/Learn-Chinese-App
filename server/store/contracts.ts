@@ -11,7 +11,7 @@ export interface SpendReservation {
   userId: string;
   purpose: string;
   amountMicros: number;
-  dailyLimitMicros: number;
+  monthlyLimitMicros: number;
   maxConcurrent: number;
   ttlSeconds: number;
   /** Check for room without reserving it. */

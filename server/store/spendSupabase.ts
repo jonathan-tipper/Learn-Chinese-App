@@ -13,7 +13,7 @@ export async function reserveSpend(input: SpendReservation): Promise<SpendDecisi
       p_user_id: input.userId,
       p_purpose: input.purpose,
       p_amount_micros: input.amountMicros,
-      p_daily_limit_micros: input.dailyLimitMicros,
+      p_monthly_limit_micros: input.monthlyLimitMicros,
       p_max_concurrent: input.maxConcurrent,
       p_ttl_seconds: input.ttlSeconds,
       p_dry_run: input.dryRun ?? false

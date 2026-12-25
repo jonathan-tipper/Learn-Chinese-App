@@ -101,7 +101,7 @@ describe("shared spend limit", () => {
     Object.assign(speech, { transcript: "你好", usage: true, dropAfterSend: false });
     speech.open.mockClear();
     vi.stubEnv("ALLOW_DEV_AUTH_FALLBACK", "true");
-    vi.stubEnv("SPEND_DAILY_LIMIT_USD", "1");
+    vi.stubEnv("SPEND_MONTHLY_LIMIT_USD", "1");
     vi.spyOn(console, "warn").mockImplementation(() => {});
     vi.spyOn(console, "error").mockImplementation(() => {});
   });
@@ -129,10 +129,10 @@ describe("shared spend limit", () => {
 
     it.each([
       ["the meter is unavailable", "SPEND_UNAVAILABLE", 503, () => { vi.spyOn(store, "reserveSpend").mockRejectedValue(new Error("private database detail")); }],
-      ["the limits are invalid", "SPEND_UNAVAILABLE", 503, () => { vi.stubEnv("SPEND_DAILY_LIMIT_USD", "lots"); }],
+      ["the limits are invalid", "SPEND_UNAVAILABLE", 503, () => { vi.stubEnv("SPEND_MONTHLY_LIMIT_USD", "lots"); }],
       ["the shared stop is on", "SPEND_STOPPED", 503, () => setSpendStopped(true)],
       ["the environment stop is on", "SPEND_STOPPED", 503, () => { vi.stubEnv("SPEND_STOP", "true"); }],
-      ["the allowance is used up", "SPEND_LIMIT", 429, () => { vi.stubEnv("SPEND_DAILY_LIMIT_USD", "0.000001"); }]
+      ["the allowance is used up", "SPEND_LIMIT", 429, () => { vi.stubEnv("SPEND_MONTHLY_LIMIT_USD", "0.000001"); }]
     ])("makes no provider call when %s", async (_reason, code, status, block) => {
       const { fetchMock } = installOpenAIMock();
       const prepared = await prepare?.();
@@ -170,7 +170,7 @@ describe("shared spend limit", () => {
     await probe.text();
     const spent = spendRows().reduce((sum, row) => sum + (row.chargedMicros ?? row.reservedMicros), 0);
     fetchMock.mockClear();
-    vi.stubEnv("SPEND_DAILY_LIMIT_USD", String((spent + reservedMicros * 1.5) / 1_000_000));
+    vi.stubEnv("SPEND_MONTHLY_LIMIT_USD", String((spent + reservedMicros * 1.5) / 1_000_000));
 
     const second = await store.createSession(userId, "quick");
     const results = await Promise.all([sessions[1], second].map(async (session) => {
@@ -207,17 +207,18 @@ describe("shared spend limit", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("starts a new allowance after the UTC day rolls over", async () => {
+  it("starts a new allowance when the UTC month rolls over, not the day", async () => {
     installOpenAIMock();
-    vi.setSystemTime(new Date("2026-12-22T23:59:30.000Z"));
-    vi.stubEnv("SPEND_DAILY_LIMIT_USD", "0.031"); // room for one phrase
+    vi.stubEnv("SPEND_MONTHLY_LIMIT_USD", "0.031"); // room for one phrase
     speech.usage = false;
     const say = () => tts(request("/api/voice/tts", "POST", { text: "你好" }));
+    vi.setSystemTime(new Date("2026-12-01T00:00:00.000Z"));
     expect((await say()).status).toBe(200);
+    vi.setSystemTime(new Date("2026-12-31T23:59:30.000Z"));
     const refused = await say();
     expect(refused.status).toBe(429);
     expect(refused.headers.get("retry-after")).toBe("30");
-    vi.setSystemTime(new Date("2026-12-23T00:00:01.000Z"));
+    vi.setSystemTime(new Date("2027-01-01T00:00:01.000Z"));
     expect((await say()).status).toBe(200);
     expect((await say()).status).toBe(429);
   });
@@ -352,10 +353,10 @@ describe("shared spend limit", () => {
 
   it("requires a stated limit when deployed", () => {
     expect(parseSpendConfig({}, true)).toBeNull();
-    expect(parseSpendConfig({ SPEND_DAILY_LIMIT_USD: "0" }, true)).toBeNull();
-    expect(parseSpendConfig({ SPEND_DAILY_LIMIT_USD: "0.5", SPEND_MAX_CONCURRENT: "1.5" }, true)).toBeNull();
-    expect(parseSpendConfig({ SPEND_DAILY_LIMIT_USD: "0.5" }, true)).toEqual({ dailyLimitMicros: 500_000, maxConcurrent: 4, stopped: false });
-    expect(parseSpendConfig({ SPEND_DAILY_LIMIT_USD: "0.5", SPEND_STOP: "yse" }, true)?.stopped).toBe(true);
-    expect(parseSpendConfig({}, false)?.dailyLimitMicros).toBe(1_000_000);
+    expect(parseSpendConfig({ SPEND_MONTHLY_LIMIT_USD: "0" }, true)).toBeNull();
+    expect(parseSpendConfig({ SPEND_MONTHLY_LIMIT_USD: "0.5", SPEND_MAX_CONCURRENT: "1.5" }, true)).toBeNull();
+    expect(parseSpendConfig({ SPEND_MONTHLY_LIMIT_USD: "0.5" }, true)).toEqual({ monthlyLimitMicros: 500_000, maxConcurrent: 4, stopped: false });
+    expect(parseSpendConfig({ SPEND_MONTHLY_LIMIT_USD: "0.5", SPEND_STOP: "yse" }, true)?.stopped).toBe(true);
+    expect(parseSpendConfig({}, false)?.monthlyLimitMicros).toBe(30_000_000);
   });
 });

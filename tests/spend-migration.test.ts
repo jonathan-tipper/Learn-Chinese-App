@@ -11,7 +11,8 @@ import { reserveSpend, settleSpend } from "@/server/store/spendSupabase";
 
 // Runs the shipped migration in Postgres (WebAssembly) through the shipped adapter. PGlite has one
 // connection, so this covers the SQL rules; it cannot prove the lock under parallel connections.
-const migration = readFileSync(join(process.cwd(), "supabase/migrations/20261222000000_shared_spend_limit.sql"), "utf8");
+const [created, monthly] = ["20261222000000_shared_spend_limit", "20261225000000_monthly_spend_limit"]
+  .map((name) => readFileSync(join(process.cwd(), `supabase/migrations/${name}.sql`), "utf8"));
 const learner = "11111111-1111-4111-8111-111111111111";
 const other = "22222222-2222-4222-8222-222222222222";
 let db: PGlite;
@@ -19,7 +20,7 @@ let db: PGlite;
 function reserve(overrides: Partial<Parameters<typeof reserveSpend>[0]> = {}) {
   return reserveSpend({
     operationKey: randomUUID(), userId: learner, purpose: "Test", amountMicros: 600,
-    dailyLimitMicros: 1000, maxConcurrent: 4, ttlSeconds: 300, ...overrides
+    monthlyLimitMicros: 1000, maxConcurrent: 4, ttlSeconds: 300, ...overrides
   });
 }
 
@@ -33,8 +34,9 @@ describe("shared spend migration", () => {
   beforeAll(async () => {
     db = new PGlite();
     await db.exec("create schema learn_chinese; create role anon; create role authenticated; create role service_role;");
-    await db.exec(migration);
-    await db.exec(migration); // safe to re-run
+    await db.exec(created);
+    await db.exec(monthly);
+    await db.exec(monthly); // safe to re-run
     client.current = {
       schema: () => ({
         rpc: (name: string, args: Record<string, unknown>) => ({
@@ -63,10 +65,16 @@ describe("shared spend migration", () => {
     expect(await reserve({ userId: other })).toBe("admitted");
   });
 
-  it("starts a new allowance on the next UTC day", async () => {
+  it("keeps one allowance all month and starts another on the 1st", async () => {
     expect(await reserve()).toBe("admitted");
     expect(await reserve()).toBe("limit");
-    await db.exec("update learn_chinese.spend_reservations set billing_day = billing_day - 1");
+    const move = (to: string) => db.exec(`update learn_chinese.spend_reservations set billing_day = ${to}`);
+    const month = "date_trunc('month', now() at time zone 'UTC')::date";
+    await move(month);
+    expect(await reserve()).toBe("limit");
+    await move(`(${month} + interval '1 month')::date - 1`);
+    expect(await reserve()).toBe("limit");
+    await move(`${month} - 1`);
     expect((await Promise.all([reserve(), reserve()])).sort()).toEqual(["admitted", "limit"]);
   });
 
@@ -98,7 +106,7 @@ describe("shared spend migration", () => {
     await reserve({ operationKey: key, maxConcurrent: 1 });
     expect(await reserve({ amountMicros: 400, maxConcurrent: 1 })).toBe("concurrency");
     await db.exec("update learn_chinese.spend_reservations set expires_at = now() - interval '1 minute'");
-    expect(await reserve({ operationKey: key, dailyLimitMicros: 10_000 })).toBe("duplicate");
+    expect(await reserve({ operationKey: key, monthlyLimitMicros: 10_000 })).toBe("duplicate");
     expect(await reserve({ amountMicros: 401, maxConcurrent: 1 })).toBe("limit");
     expect(await reserve({ amountMicros: 400, maxConcurrent: 1 })).toBe("admitted");
   });
