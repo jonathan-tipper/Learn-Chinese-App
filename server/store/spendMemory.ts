@@ -1,7 +1,7 @@
 import type { SpendDecision, SpendReservation } from "@/server/store/contracts";
 
 /**
- * Local and test counterpart of supabase/migrations/20261222000000_shared_spend_limit.sql.
+ * Local and test counterpart of the spend limit migrations (20261222000000 and 20261225000000).
  * Each function is synchronous, so it is atomic within the process.
  */
 interface Row {
@@ -25,6 +25,7 @@ export function reserveSpend(input: SpendReservation): SpendDecision {
   const { rows, stopped } = state();
   const now = Date.now();
   const billingDay = new Date(now).toISOString().slice(0, 10);
+  const month = billingDay.slice(0, 7);
   if (stopped) return "stopped";
   if (rows.has(input.operationKey)) return "duplicate";
 
@@ -32,8 +33,8 @@ export function reserveSpend(input: SpendReservation): SpendDecision {
   const active = own.filter((row) => row.status === "reserved" && row.expiresAt > now).length;
   if (active >= input.maxConcurrent) return "concurrency";
 
-  const total = own.filter((row) => row.billingDay === billingDay).reduce((sum, row) => sum + committed(row), 0);
-  if (total + input.amountMicros > input.dailyLimitMicros) return "limit";
+  const total = own.filter((row) => row.billingDay.slice(0, 7) === month).reduce((sum, row) => sum + committed(row), 0);
+  if (total + input.amountMicros > input.monthlyLimitMicros) return "limit";
 
   if (!input.dryRun) {
     rows.set(input.operationKey, {
