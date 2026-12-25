@@ -115,7 +115,7 @@ describe("Chat corrections", () => {
   beforeEach(() => {
     resetInMemoryStore();
     vi.stubEnv("ALLOW_DEV_AUTH_FALLBACK", "true");
-    vi.stubEnv("SPEND_DAILY_LIMIT_USD", "1");
+    vi.stubEnv("SPEND_MONTHLY_LIMIT_USD", "1");
     Object.assign(env, { openaiApiKey: "synthetic-key" });
   });
   afterEach(() => {

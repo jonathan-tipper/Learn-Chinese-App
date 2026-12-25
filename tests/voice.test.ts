@@ -95,7 +95,7 @@ describe("recordings", () => {
     resetInMemoryStore();
     Object.assign(env, { openaiApiKey: "synthetic-key" });
     vi.stubEnv("ALLOW_DEV_AUTH_FALLBACK", "true");
-    vi.stubEnv("SPEND_DAILY_LIMIT_USD", "1");
+    vi.stubEnv("SPEND_MONTHLY_LIMIT_USD", "1");
     vi.spyOn(console, "error").mockImplementation(() => {});
   });
   afterEach(() => {
