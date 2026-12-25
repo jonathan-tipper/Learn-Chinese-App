@@ -46,7 +46,9 @@ export const chatSchema = z.object({
 
 export const srsGradeSchema = z.object({
   cardId: z.string().uuid(),
-  grade: z.enum(["again", "hard", "good", "easy"])
+  grade: z.enum(["again", "hard", "good", "easy"]),
+  /** Counts the review towards minutes and streaks. */
+  sessionId: z.string().uuid().optional()
 });
 
 export const memoryDeleteSchema = z.object({

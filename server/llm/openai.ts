@@ -20,8 +20,6 @@ export interface ChatCompletionOptions {
   maxTokens: number;
   format?: ResponseFormatTextJSONSchemaConfig;
   timeoutMs?: number;
-  /** Less thinking than the configured default, for work the learner waits on. Complex model only. */
-  effort?: "low";
   signal?: AbortSignal;
 }
 
@@ -46,8 +44,15 @@ const pricing = {
   "gpt-6.1-terra": { input: 1, cached: 0.05, write: 1.25, output: 5 }
 } satisfies Record<TextModel, { input: number; cached: number; write: number; output: number }>;
 
-// max_output_tokens includes reasoning. Bound the extra allowance by effort.
-const reasoningAllowance = { none: 0, low: 1024, high: 4096, xhigh: 6144 } as const;
+/**
+ * How much each model thinks first, and the tokens allowed for it on top of the answer.
+ * Measured on 23 December 2026: with "high", most Chat explanations, lessons and plans ran past
+ * a minute and failed. "low" answered in 5 to 15 seconds with no drop in quality we could see.
+ */
+const reasoning = {
+  "gpt-6-luna": { effort: "none", allowance: 0 },
+  "gpt-6.1-terra": { effort: "low", allowance: 1024 }
+} as const satisfies Record<TextModel, { effort: "none" | "low"; allowance: number }>;
 
 /** Largest prompt sent to the provider, across every caller. */
 export const MAX_INPUT_BYTES = 128 * 1024;
@@ -56,14 +61,10 @@ export const MAX_INPUT_BYTES = 128 * 1024;
  * Most a call can cost, in micro-USD. USD per million tokens is micro-USD per token. A token is
  * at least one UTF-8 byte, so bytes bound the input; the output bound includes reasoning.
  */
-export function maxTextCostMicros(model: TextModel, inputBytes: number, maxTokens: number, effort?: "low") {
+export function maxTextCostMicros(model: TextModel, inputBytes: number, maxTokens: number) {
   const rate = pricing[model];
   const inputRate = Math.max(rate.input, rate.write);
-  return Math.ceil(inputBytes * inputRate + (maxTokens + reasoningAllowance[effortFor(model, effort)]) * rate.output);
-}
-
-function effortFor(model: TextModel, requested?: "low") {
-  return model === "gpt-6.1-terra" ? requested ?? env.openaiTerraReasoningEffort : "none";
+  return Math.ceil(inputBytes * inputRate + (maxTokens + reasoning[model].allowance) * rate.output);
 }
 
 export function estimateModelCostUsd(model: string, usage: TokenUsage) {
@@ -132,13 +133,13 @@ export async function chatComplete(options: ChatCompletionOptions, onDelta?: (te
   if (options.signal?.aborted) throw new InferenceError("Request cancelled.", 408);
   if (!isTextModel(options.model)) throw new InferenceError("Unsupported OpenAI model.", 400);
   const client = openAIClient();
-  const effort = effortFor(options.model, options.effort);
+  const { effort, allowance } = reasoning[options.model];
   const body = {
     model: options.model,
     input: options.messages,
     store: false,
-    reasoning: { effort } as const,
-    max_output_tokens: options.maxTokens + reasoningAllowance[effort],
+    reasoning: { effort },
+    max_output_tokens: options.maxTokens + allowance,
     ...(effort === "none" ? { temperature: options.temperature } : {}),
     ...(options.format ? { text: { format: options.format } } : {})
   };
@@ -148,7 +149,7 @@ export async function chatComplete(options: ChatCompletionOptions, onDelta?: (te
   if (inputBytes > MAX_INPUT_BYTES) {
     throw new InferenceError("That request is too long for the coach. Try a shorter one.", 413, "INPUT_TOO_LARGE");
   }
-  const reserveMicros = maxTextCostMicros(options.model, inputBytes, options.maxTokens, options.effort);
+  const reserveMicros = maxTextCostMicros(options.model, inputBytes, options.maxTokens);
   return withSpend(options.spend, reserveMicros, options.signal, (receipt) => dispatch(client, body, options, receipt, started, onDelta));
 }
 

@@ -8,7 +8,7 @@ actually remembers you, plans your week, and streams its answers:
   generated from the same model call. The tutor sees up to 12 previous messages, your
   coach style, level, goals, long-term memories, weak areas, review load and today's plan.
 - **Situation coach** — `/prepare` gets you ready for something you will really do. Pick one of
-  ten ready-made situations, or describe your own and say when it is. Every lesson goes through
+  eighteen ready-made situations, or describe your own and say when it is. Every lesson goes through
   listening, speaking, reading, handwriting and a short message, then a rehearsal with the other
   person. Phrases and corrections become review cards. Afterwards the coach asks how it went.
 - **Today's lesson** — Home opens one lesson a day in the same format, built from today's plan
@@ -25,14 +25,27 @@ actually remembers you, plans your week, and streams its answers:
 - **Sessions that count** — sessions are closed automatically when abandoned, durations come
   from real activity, and a model-written summary feeds continuity and the planner. Streaks
   and minutes on Home/Progress now reflect what you actually did.
+- **Mistakes come back until they stick** — a correction from a rehearsal, a message or Chat is
+  kept with what you said and why it was off. The coach works your open mistakes into lessons,
+  rehearsals and Chat, and `/review` has a round for them. One stops coming up once it is
+  scheduled two weeks out.
+- **Review in every direction** — each card is practised by listening, speaking, reading or
+  handwriting, changing each time. It suggests a grade, repeats what you missed, and counts
+  towards your streak.
 - **Answer-safe review hints** — new cards carry a cloze of the sentence the word appeared in
   ("Fill the gap: 请给我一杯＿＿。") and the topic it came up under; legacy malformed cards are
   repaired on read.
 - **Pronunciation coach** — the speaking practice on `/review` now uses phrases generated from
-  today's plan and your own vocabulary, and scores what the browser heard syllable by syllable:
+  today's plan and your own vocabulary, and scores what was heard syllable by syllable:
   a homophone with the wrong tone (买 vs 卖) is flagged as a tone slip, a wrong initial (z vs zh)
   as a sound slip, each with a concrete tip. Repeated slips become weak areas the coach and
   planner see. The tone drill now records its evidence too.
+- **A coach that hears you anywhere** — press the microphone in lessons, Chat or practice and
+  it stops by itself when you do. The recording is transcribed by `gpt-transcribe`, so it works
+  in any browser with a microphone; the browser's own recognition is the backup. Hear yourself
+  next to the coach and compare melodies. Rehearsals can run hands-free.
+- **Tones measured from your voice** — `/tone-practice` tracks your pitch on your device and
+  says which tone it heard. It learns your range first and only gives a verdict when it is sure.
 - **Daily reminder that says something** — pick a reminder hour in onboarding; an hourly
   GitHub Actions cron calls `/api/push/daily`, which pushes today's plan item and due-card count,
   only on days you haven't practised, once per day, in your timezone.
@@ -75,7 +88,6 @@ Then open the local URL printed by Next.js.
   - `OPENAI_API_KEY` for the Responses and Realtime APIs
   - `OPENAI_SIMPLE_MODEL` defaults to `gpt-6-luna`
   - `OPENAI_COMPLEX_MODEL` defaults to `gpt-6.1-terra`
-  - `OPENAI_TERRA_REASONING_EFFORT` defaults to `high`. Set it to `xhigh` to allow more reasoning on Terra.
   - `OPENAI_TTS_VOICE` defaults to `marin`. Supported voices are in `lib/models.ts`.
 - Chat usage limits
   - `SESSION_BUDGET_ENABLED` (defaults to `true`)
@@ -119,7 +131,9 @@ required for the v0.2 features to persist:
 
 - `server/lessons/library.ts`: ready-made situations, written by hand. They need no model call.
 - `server/agents/lessonCoach.ts`: writes lessons, plays the other person and checks messages.
-  Own situations use the complex model. Daily lessons, rehearsals and checks use the simple one.
+  Lessons use the complex model: about 13 seconds and 1 US cent each. Rehearsals and checks use the
+  simple one. A lesson with explanations in Chinese or pinyin among the characters is rejected and
+  written once more if there is time.
 - `server/lessons/service.ts`: progress, sessions, review cards and plan completion.
 - Pinyin comes from a dictionary with corrections in `server/lessons/line.ts`, not from the model.
 
@@ -186,11 +200,11 @@ SSE events from `/api/chat`: `delta` (answer text), `structured` (full lesson pa
 - Chat route streams chunked SSE deltas + final structured payload.
 - Chat and onboarding use the supported OpenAI models and defaults from `GET /api/models`.
 - SRS cards are generated from structured tutor output with dedupe + shared scheduling logic.
-- OpenAI generates the voice for chat, review, characters and tone practice. Speech recognition still runs through the browser’s Web Speech API.
+- OpenAI generates the voice for chat, review, characters and tone practice. Recordings are turned into text by `gpt-transcribe` through `/api/speech/transcribe` ($0.0045 a minute, counted in the spend limit). They are not stored by the app.
 - Review page includes:
-  - due-card SRS burst with cloze hints and character deep links
+  - rounds of ten due cards, practised by ear, voice, eye or hand, with cloze hints and character links
+  - a round for past mistakes
   - speaking practice with plan-driven phrases and syllable-level pronunciation feedback
-  - character mini-practice (`type pinyin -> check`)
 
 ## Appearance
 
@@ -229,11 +243,11 @@ The catalogue is local and doesn't check project access. Unknown stored IDs and 
 environment defaults fall back to supported models. New unsupported selections return HTTP 400.
 No database migration is needed. Previous usage records, plans and cached cards stay intact.
 
-Luna uses `none` for reasoning effort. Terra uses `high` unless the server selects `xhigh`, except for
-lessons and weekly plans, which use `low`: on 23 December 2026, `high` ran past their time limits and `low` took 10 to 14 seconds.
+Luna uses `none` for reasoning effort. Terra uses `low`. On 23 December 2026, `high`
+ran past a minute and failed for most Chat explanations, lessons and plans. `low` took 5 to 15 seconds.
 The app omits temperature for Terra. Verify mode changes the prompt on both models.
 The [output limit includes reasoning](https://developers.openai.com/api/docs/guides/reasoning).
-The server adds 1,024 tokens at `low`, 4,096 at `high` or 6,144 at `xhigh` to each task's output limit.
+The server adds 1,024 tokens for Terra to each task's output limit.
 These are ceilings. Check latency, completion rate and cost per lesson before increasing effort.
 
 The server sends the relevant learner context, including recent messages and selected memories,

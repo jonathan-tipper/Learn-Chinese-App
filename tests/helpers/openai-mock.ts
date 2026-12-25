@@ -55,6 +55,9 @@ export const characterCardPayload = {
 type Options = {
   onCall?: (body: Record<string, unknown>) => void;
   tutor?: unknown;
+  /** What the transcription model hears. */
+  heard?: string;
+  onTranscribe?: (form: FormData) => void;
 };
 
 export function mockResponse(content: string, model = "gpt-6-luna") {
@@ -88,6 +91,10 @@ export function installOpenAIMock(options: Options = {}) {
   const calls: Array<Record<string, unknown>> = [];
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const request = new Request(input, init);
+    if (request.url === "https://api.openai.com/v1/audio/transcriptions") {
+      options.onTranscribe?.(await request.formData());
+      return Response.json({ text: options.heard ?? "来一杯茶" });
+    }
     if (request.url !== "https://api.openai.com/v1/responses") {
       throw new Error(`Unexpected external fetch in test: ${request.url}`);
     }

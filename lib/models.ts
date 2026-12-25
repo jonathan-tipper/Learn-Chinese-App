@@ -5,6 +5,8 @@ export const DEFAULT_COMPLEX_MODEL = "gpt-6.1-terra";
 export const TEXT_MODELS = [DEFAULT_SIMPLE_MODEL, DEFAULT_COMPLEX_MODEL] as const;
 export type TextModel = typeof TEXT_MODELS[number];
 export const SPEECH_MODEL = "gpt-realtime-2.1-mini";
+/** Hears speech literally. Models that are given a language or a prompt repair more of the learner's mistakes. */
+export const TRANSCRIPTION_MODEL = "gpt-transcribe";
 export const SPEECH_VOICES = ["marin", "cedar", "alloy", "ash", "ballad", "coral", "echo", "sage", "shimmer", "verse"] as const;
 
 export function isTextModel(value: unknown): value is TextModel {

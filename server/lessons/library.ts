@@ -480,6 +480,375 @@ const DRAFTS: Draft[] = [
       sample: ["请送两条毛巾到806房间，谢谢。", "Please send two towels to room 806, thank you."],
       characters: ["房", "早"]
     }
+  },
+  {
+    id: "new-year",
+    title: "Visit for Chinese New Year",
+    category: "Friends and family",
+    blurb: "Arrive well, handle red envelopes, and survive being fed.",
+    scene: "It is the second day of the New Year. A friend has invited you to their family home, and their aunt opens the door.",
+    partner: "Friend’s aunt",
+    goals: ["Give New Year greetings", "Hand over your gift", "Turn down more food politely"],
+    tips: [
+      "Bring fruit or a gift box. Avoid clocks and pears, because the words sound like bad luck.",
+      "Take a red envelope with both hands, and do not open it in front of the person who gave it.",
+      "Hosts will offer food several times. Saying you are full once is rarely enough."
+    ],
+    phrases: [
+      ["新年好！", "Happy New Year!", "Fine for everyone, all through the holiday. 过年好 is common in the north."],
+      ["祝您身体健康，万事如意。", "I wish you good health and all the best.", "A set phrase that suits anyone older than you. 恭喜发财 is more playful."],
+      ["一点小心意，您收下。", "It’s just a small gift. Please take it.", "Say this as you hand it over with both hands."],
+      ["真的吃饱了，太好吃了。", "I really am full. It was delicious.", "The praise makes the refusal polite."],
+      ["那我就不客气了。", "In that case, I will. Thank you.", "For when you give in and accept something."]
+    ],
+    exchanges: [
+      { heard: ["新年好！快进来，外面冷。", "Happy New Year! Come in, it’s cold out."], cue: "Wish her a happy New Year.", reply: ["阿姨新年好！", "Happy New Year, Auntie!"] },
+      { heard: ["来就来，还带什么东西呀！", "You didn’t need to bring anything!"], cue: "Say it is only something small.", reply: ["一点小心意，您收下。", "It’s just a small gift. Please take it."] },
+      { heard: ["别客气，多吃点！", "Don’t be shy, eat more!"], cue: "Say you really are full, and that it was delicious.", reply: ["真的吃饱了，太好吃了。", "I really am full. It was delicious."] },
+      { heard: ["今年没回家过年啊？", "So you didn’t go home for the New Year this year?"], cue: "Say no, you are spending it here this year.", reply: ["没回，今年在这儿过。", "No, I’m spending it here this year."] },
+      { heard: ["这个红包你拿着。", "Here, take this red envelope."], cue: "Thank her and wish her good health.", reply: ["谢谢阿姨，祝您身体健康！", "Thank you, Auntie. I wish you good health!"] }
+    ],
+    reading: {
+      title: "Message in the family group chat",
+      lines: [
+        ["大家新年好！", "Happy New Year, everyone!"],
+        ["初二中午来我家吃饭", "Come to mine for lunch on the second day of the New Year"],
+        ["不用带东西，人来就好", "No need to bring anything, just come"],
+        ["开车的提前说，我留车位", "If you’re driving, tell me ahead and I’ll keep a parking space"]
+      ],
+      question: "Who should reply in advance?",
+      options: ["Anyone who is driving", "Anyone who is bringing food", "Anyone who can’t eat meat"],
+      answer: 0,
+      explain: "开车的 is “those who are driving”, 提前说 is “say ahead of time”, and 车位 is a parking space."
+    },
+    writing: {
+      prompt: "Send a New Year message to a colleague you like.",
+      sample: ["新年快乐！祝你新的一年一切顺利。", "Happy New Year! I hope everything goes well for you this year."],
+      characters: ["年", "好"]
+    }
+  },
+  {
+    id: "doctor",
+    title: "See a doctor",
+    category: "Health",
+    blurb: "Say what hurts, since when, and understand what to do next.",
+    scene: "You have had a fever and a sore throat since yesterday. You have registered at the hospital, and it is your turn.",
+    partner: "Doctor",
+    goals: ["Describe your symptoms", "Say how long you have had them", "Understand what to do next"],
+    tips: [
+      "You register first, which is called 挂号, and then wait for your number. You often pay before tests and medicine.",
+      "Doctors move quickly. Lead with the main symptom and when it started.",
+      "Some hospitals see anyone with a fever in a separate clinic, called 发热门诊. If they point you there, that is why.",
+      "In an emergency call 120 for an ambulance. This lesson is for language, not medical advice."
+    ],
+    phrases: [
+      ["我发烧了，嗓子疼。", "I have a fever and a sore throat.", "Name the part, then add 疼: 头疼, 肚子疼."],
+      ["从昨天开始的。", "It started yesterday.", "Swap in any time: 从早上开始的."],
+      ["我对青霉素过敏。", "I’m allergic to penicillin.", "Say this even if nobody asks."],
+      ["这个药怎么吃？", "How do I take this medicine?", "吃药 covers tablets and most syrups."],
+      ["您能写下来吗？", "Could you write it down?", "You can then translate it at your own pace."]
+    ],
+    exchanges: [
+      { heard: ["哪里不舒服？", "What’s the trouble?"], cue: "You have a fever and a sore throat.", reply: ["我发烧了，嗓子疼。", "I have a fever and a sore throat."] },
+      { heard: ["多长时间了？", "How long have you had it?"], cue: "Since yesterday.", reply: ["从昨天开始的。", "It started yesterday."] },
+      { heard: ["咳嗽吗？", "Do you have a cough?"], cue: "A little, at night.", reply: ["晚上有点儿咳嗽。", "I cough a little at night."] },
+      { heard: ["有没有药物过敏？", "Are you allergic to any medicine?"], cue: "You are allergic to penicillin.", reply: ["我对青霉素过敏。", "I’m allergic to penicillin."] },
+      { heard: ["先去验个血，再回来找我。", "Go and have a blood test first, then come back to me."], cue: "Ask where to have the blood test.", reply: ["好的，在哪儿验血？", "OK. Where do I have the blood test?"] }
+    ],
+    reading: {
+      title: "Signs in the hospital",
+      lines: [
+        ["一楼：挂号、收费、药房", "Floor 1 (street level): registration, payment, pharmacy"],
+        ["二楼：内科、验血", "Floor 2: internal medicine, blood tests"],
+        ["三楼：外科", "Floor 3: surgery"],
+        ["请先缴费，再取药", "Please pay before collecting medicine"]
+      ],
+      question: "Where do you collect medicine?",
+      options: ["On floor 1", "On floor 2", "On floor 3"],
+      answer: 0,
+      explain: "药房 is “pharmacy”, and it is listed under 一楼. China counts the street-level floor as floor 1."
+    },
+    writing: {
+      prompt: "Text your manager that you are ill, are going to the hospital and need the day off.",
+      sample: ["我发烧了，要去医院，今天想请一天假。", "I have a fever and need to go to hospital, so I’d like to take today off."],
+      characters: ["医", "药"]
+    }
+  },
+  {
+    id: "train",
+    title: "Catch a train",
+    category: "Travel",
+    blurb: "Find your gate, sort out a seat, and change your ticket.",
+    scene: "You are at a high-speed railway station and running late. You go to the ticket window to change to a later train.",
+    partner: "Ticket clerk",
+    goals: ["Change to a later train", "Choose a seat", "Find out where to board"],
+    tips: [
+      "Tickets are linked to your passport, so there is often no paper ticket.",
+      "Gates usually close a few minutes before departure, not at departure.",
+      "改签 means changing a ticket. 退票 means getting your money back."
+    ],
+    phrases: [
+      ["我想改签。", "I’d like to change my ticket.", "The exact word staff use, so it gets you there fastest."],
+      ["最近一班是几点？", "What time is the next one?", "Works for trains, buses and boats."],
+      ["有靠窗的吗？", "Do you have a window seat?", "An aisle seat is 靠过道的."],
+      ["在哪儿检票？", "Where do I board?", "检票 is the ticket check at the gate. Your gate is the 检票口."],
+      ["不好意思，这是我的座位。", "Excuse me, this is my seat.", "Show your seat number as you say it."]
+    ],
+    exchanges: [
+      { heard: ["您好，办什么？", "Hello, what do you need?"], cue: "You want to change your ticket, because you won’t make your train.", reply: ["我想改签，赶不上了。", "I’d like to change my ticket. I won’t make it."] },
+      { heard: ["改到几点的？", "To what time?"], cue: "Ask when the next one is.", reply: ["最近一班是几点？", "What time is the next one?"] },
+      { heard: ["三点二十，只有二等座了。", "3:20, but there’s only second class left."], cue: "That’s fine. Ask for a window seat.", reply: ["可以，有靠窗的吗？", "That’s fine. Do you have a window seat?"] },
+      { heard: ["有，护照给我一下。", "Yes. Your passport, please."], cue: "Hand it over.", reply: ["好的，给您。", "Sure, here you are."] },
+      { heard: ["好了，改好了。", "Done, it’s changed."], cue: "Ask where to board.", reply: ["谢谢，在哪儿检票？", "Thanks. Where do I board?"] }
+    ],
+    reading: {
+      title: "Departure board",
+      lines: [
+        ["G103 开往上海 15:20", "G103 to Shanghai, 15:20"],
+        ["检票口：A12", "Gate: A12"],
+        ["状态：晚点约30分钟", "Status: about 30 minutes late"],
+        ["请在候车室等候", "Please wait in the waiting room"]
+      ],
+      question: "What does the board tell you about this train?",
+      options: ["It has been cancelled", "It is running late", "It is boarding now"],
+      answer: 1,
+      explain: "晚点 is “late”, for trains and flights. 约30分钟 is “about 30 minutes”."
+    },
+    writing: {
+      prompt: "Text the friend collecting you that your train is half an hour late and you will arrive around six.",
+      sample: ["火车晚点半小时，我大概六点到。", "My train is half an hour late. I’ll get there around six."],
+      characters: ["车", "票"]
+    }
+  },
+  {
+    id: "market",
+    title: "Shop at a market",
+    category: "Food and drink",
+    blurb: "Ask the price, buy the amount you want, and get a better deal.",
+    scene: "You are at a fruit stall in a street market. Prices are by weight, and there is room to talk.",
+    partner: "Stallholder",
+    goals: ["Ask what something costs", "Say how much you want", "Ask for a better price"],
+    tips: [
+      "Prices are usually per 斤, which is 500 grams.",
+      "Haggling is normal at stalls and in tourist markets, but not in supermarkets or chain shops.",
+      "块 is the spoken word for yuan. 毛 is a tenth of one."
+    ],
+    phrases: [
+      ["这个怎么卖？", "How much is this?", "The usual question when things are sold by weight. 多少钱？ works too."],
+      ["来两斤。", "I’ll take a kilo.", "两斤 is one kilo. For half a kilo, say 来一斤."],
+      ["能便宜点儿吗？", "Could you make it cheaper?", "Smile as you say it. It is a friendly question."],
+      ["甜不甜？", "Is it sweet?", "Repeating a word around 不 makes a question. Many stalls will let you taste."],
+      ["就这些。", "That’s everything.", "Stops the “anything else?” questions."]
+    ],
+    exchanges: [
+      { heard: ["来看看，今天的草莓特别好！", "Have a look, the strawberries are really good today!"], cue: "Ask how much they are.", reply: ["草莓怎么卖？", "How much are the strawberries?"] },
+      { heard: ["二十五块一斤。", "25 yuan for half a kilo."], cue: "Ask for a lower price.", reply: ["有点儿贵，能便宜点儿吗？", "That’s a bit expensive. Could you make it cheaper?"] },
+      { heard: ["买两斤算你四十。", "Take a kilo and I’ll make it 40."], cue: "Agree, and take a kilo.", reply: ["行，来两斤。", "OK, I’ll take a kilo."] },
+      { heard: ["还要别的吗？", "Anything else?"], cue: "That’s everything.", reply: ["不要了，就这些。", "No, that’s everything."] },
+      { heard: ["要袋子吗？", "Do you need a bag?"], cue: "No, you have one.", reply: ["不用，我自己带了。", "No, I’ve brought my own."] }
+    ],
+    reading: {
+      title: "Signs on the stall",
+      lines: [
+        ["草莓：25元一斤", "Strawberries: 25 yuan for half a kilo"],
+        ["苹果：10元三斤", "Apples: 10 yuan for one and a half kilos"],
+        ["先尝后买", "Taste before you buy"],
+        ["不甜不要钱", "If it isn’t sweet, it’s free"]
+      ],
+      question: "What does 10 yuan buy?",
+      options: ["One and a half kilos of apples", "Half a kilo of strawberries", "Three kilos of apples"],
+      answer: 0,
+      explain: "10元三斤 is 10 yuan for three 斤. Each 斤 is half a kilo, so that is one and a half kilos."
+    },
+    writing: {
+      prompt: "Ask your flatmate to pick up some apples and a kilo of strawberries.",
+      sample: ["帮我买点儿苹果，再买两斤草莓。", "Buy me some apples, and a kilo of strawberries too."],
+      characters: ["买", "斤"]
+    }
+  },
+  {
+    id: "haircut",
+    title: "Get a haircut",
+    category: "Daily life",
+    blurb: "Say what you want, stop them in time, and dodge the membership card.",
+    scene: "You sit down in a hair salon. The stylist is friendly, and the salon would like you to sign up for a card.",
+    partner: "Hairdresser",
+    goals: ["Say how you want your hair", "Correct it while they cut", "Turn down the membership card"],
+    tips: [
+      "Show a photo. Words for hairstyles are vague in any language.",
+      "Prices often depend on the stylist, so ask before you sit down.",
+      "Expect to be offered a 会员卡, a membership card. You usually have to load money onto it first. A short, friendly no is enough."
+    ],
+    phrases: [
+      ["剪短一点儿就行。", "Just a bit shorter.", "Safer than 剪短, which could mean a lot shorter."],
+      ["照这个剪。", "Cut it like this.", "Say it while you show a photo."],
+      ["两边再短一点儿。", "A bit shorter at the sides.", "再…一点儿 means “a bit more”. The fringe is 刘海, and the back is 后面."],
+      ["可以了，别再剪了。", "That’s good. Don’t cut any more.", "Say this early. It cannot be undone."],
+      ["不办卡，谢谢。", "I don’t want a card, thanks.", "办卡 is signing up for a card."]
+    ],
+    exchanges: [
+      { heard: ["今天想怎么剪？", "How would you like it today?"], cue: "Just a bit shorter.", reply: ["剪短一点儿就行。", "Just a bit shorter."] },
+      { heard: ["两边要推短吗？", "Do you want the sides clipped short?"], cue: "Yes, but not too short.", reply: ["可以，别太短。", "OK, but not too short."] },
+      { heard: ["你看看，这个长度行吗？", "Have a look. Is this length OK?"], cue: "Ask for the sides a bit shorter.", reply: ["两边再短一点儿。", "A bit shorter at the sides."] },
+      { heard: ["现在办卡打八折，要不要办一张？", "It’s 20% off if you get a card now. Would you like one?"], cue: "Turn it down politely.", reply: ["不办卡，谢谢。", "I don’t want a card, thanks."] },
+      { heard: ["好，一共六十八。", "OK, that’s 68 yuan."], cue: "Ask if you can scan to pay.", reply: ["可以扫码吗？", "Can I scan to pay?"] }
+    ],
+    reading: {
+      title: "Price list",
+      lines: [
+        ["洗剪吹：68元", "Wash, cut and blow-dry: 68 yuan"],
+        ["烫发：298元起", "Perm: from 298 yuan"],
+        ["染发：258元起", "Colour: from 258 yuan"],
+        ["会员八折", "20% off for members"]
+      ],
+      question: "What does 会员八折 mean?",
+      options: ["Members pay 80% of the price", "Members get 80% off", "Members get every eighth visit free"],
+      answer: 0,
+      explain: "折 tells you how many tenths you pay, so 八折 is 80% of the price, or 20% off."
+    },
+    writing: {
+      prompt: "Message the salon to book a haircut for three o’clock on Saturday afternoon.",
+      sample: ["你好，我想约周六下午三点剪头发。", "Hi, I’d like to book a haircut for three on Saturday afternoon."],
+      characters: ["头", "短"]
+    }
+  },
+  {
+    id: "repair",
+    title: "Get something fixed at home",
+    category: "Daily life",
+    blurb: "Tell your landlord what is wrong and agree when someone can come.",
+    scene: "There is no hot water in your flat. You ring your landlord to get it fixed.",
+    partner: "Landlord",
+    goals: ["Explain the problem", "Agree a time for the repair", "Check who pays"],
+    tips: [
+      "Send a photo or a short video on WeChat as well. It saves a lot of explaining.",
+      "Say when you will be home, because the repair person may ring just before arriving.",
+      "Ask about the cost before the work starts."
+    ],
+    phrases: [
+      ["热水器坏了，没有热水。", "The water heater is broken. There’s no hot water.", "Say what broke, then what it means for you."],
+      ["能找人来修一下吗？", "Could you get someone to fix it?", "修一下 is softer than 修."],
+      ["我晚上六点以后在家。", "I’m home after six in the evening.", "以后 goes after the time. “Before six” is 六点以前."],
+      ["维修费谁出？", "Who pays for the repair?", "Direct, and completely normal to ask."],
+      ["修好了，谢谢。", "It’s fixed, thank you.", "好了 after a verb means it is finished and done properly."]
+    ],
+    exchanges: [
+      { heard: ["喂，你好，怎么了？", "Hello? What’s up?"], cue: "The water heater is broken and there is no hot water.", reply: ["热水器坏了，没有热水。", "The water heater is broken. There’s no hot water."] },
+      { heard: ["什么时候坏的？", "When did it break?"], cue: "This morning. Ask for someone to fix it.", reply: ["今天早上。能找人来修一下吗？", "This morning. Could you get someone to fix it?"] },
+      { heard: ["明天上午师傅过去，行吗？", "The repairman can come tomorrow morning. Is that OK?"], cue: "You are at work then. Offer after six in the evening.", reply: ["上午我上班，晚上六点以后行吗？", "I’m at work in the morning. Would after six work?"] },
+      { heard: ["行，我跟他说一声。", "OK, I’ll let him know."], cue: "Ask who pays for the repair.", reply: ["好的，维修费谁出？", "OK. Who pays for the repair?"] },
+      { heard: ["我来出，你不用管。", "I’ll pay. Don’t worry about it."], cue: "Thank them.", reply: ["好，麻烦您了。", "Great, thank you for sorting it out."] }
+    ],
+    reading: {
+      title: "Notice by the lift",
+      lines: [
+        ["停水通知", "Notice: water will be off"],
+        ["时间：周三上午九点到下午四点", "Time: Wednesday, 9 am to 4 pm"],
+        ["原因：水管维修", "Reason: pipe repairs"],
+        ["请提前储水", "Please store water in advance"]
+      ],
+      question: "What should you do before Wednesday?",
+      options: ["Pay the water bill", "Fill some containers with water", "Be at home for the repair"],
+      answer: 1,
+      explain: "停水 is “the water is cut off”, 提前 is “in advance”, and 储水 is “store water”."
+    },
+    writing: {
+      prompt: "Text your landlord that the washing machine is broken, and ask when someone can come.",
+      sample: ["洗衣机坏了，什么时候能来修？", "The washing machine is broken. When can someone come and fix it?"],
+      characters: ["水", "修"]
+    }
+  },
+  {
+    id: "return-item",
+    title: "Take something back",
+    category: "Daily life",
+    blurb: "Swap the wrong size or get your money back, without a fuss.",
+    scene: "Yesterday you bought a jacket and it is too small. You are back at the shop with the receipt.",
+    partner: "Shop assistant",
+    goals: ["Say what is wrong", "Ask to swap it", "Ask for a refund if they can’t"],
+    tips: [
+      "换 is to swap and 退 is to return for a refund. Pick one to avoid confusion.",
+      "Keep the label on and bring the receipt, called 小票.",
+      "Most things bought online can be returned within seven days."
+    ],
+    phrases: [
+      ["这件太小了，能换大一号的吗？", "This one’s too small. Could I swap it for the next size up?", "大一号 is one size up. 小一号 is one size down."],
+      ["昨天刚买的。", "I only bought it yesterday.", "刚 makes it sound recent."],
+      ["没穿过，吊牌还在。", "I haven’t worn it, and the tag’s still on.", "Answers their next two questions."],
+      ["那可以退吗？", "Then could I return it?", "那 links it to what they just told you."],
+      ["钱什么时候到账？", "When will the money arrive?", "到账 is money reaching your account."]
+    ],
+    exchanges: [
+      { heard: ["您好，有什么需要？", "Hello, how can I help?"], cue: "It’s too small. Ask for the next size up.", reply: ["这件太小了，能换大一号的吗？", "This one’s too small. Could I swap it for the next size up?"] },
+      { heard: ["小票带了吗？", "Do you have the receipt?"], cue: "Yes. You bought it yesterday.", reply: ["带了，昨天刚买的。", "Yes, I only bought it yesterday."] },
+      { heard: ["不好意思，大一号的没货了。", "I’m sorry, the next size up is out of stock."], cue: "Ask if you can return it.", reply: ["那可以退吗？", "Then could I return it?"] },
+      { heard: ["可以，衣服穿过吗？", "Yes. Have you worn it?"], cue: "No, and the tag is still on.", reply: ["没穿过，吊牌还在。", "No, and the tag’s still on."] },
+      { heard: ["好，钱原路退回。", "OK, the refund will go back the way you paid."], cue: "Ask when the money will arrive.", reply: ["钱什么时候到账？", "When will the money arrive?"] }
+    ],
+    reading: {
+      title: "Sign at the till",
+      lines: [
+        ["七天内可退换", "Returns and exchanges within seven days"],
+        ["请保留小票和吊牌", "Please keep your receipt and tags"],
+        ["特价商品不退不换", "No returns or exchanges on sale items"],
+        ["退款三天内到账", "Refunds arrive within three days"]
+      ],
+      question: "Which items can’t be returned?",
+      options: ["Items bought over three days ago", "Items bought at a sale price", "Items paid for by card"],
+      answer: 1,
+      explain: "特价商品 is “special price items”, and 不退不换 is “no returns, no exchanges”."
+    },
+    writing: {
+      prompt: "Message an online shop: the shoes are too big and you want to return them.",
+      sample: ["鞋子太大了，我想退货，怎么办理？", "The shoes are too big and I’d like to return them. How do I do that?"],
+      characters: ["退", "换"]
+    }
+  },
+  {
+    id: "lost-phone",
+    title: "Find something you lost",
+    category: "Getting around",
+    blurb: "Get help fast when your phone or bag is gone.",
+    scene: "You have just left the metro and your phone is not in your pocket. You go to the service desk.",
+    partner: "Metro staff",
+    goals: ["Say what you lost", "Describe it and where you last had it", "Leave a way to reach you"],
+    tips: [
+      "Ask a stranger to ring your phone first. 能帮我打一下我的手机吗？ is a normal request.",
+      "Remember the line and the direction of your train. Staff can radio ahead.",
+      "For theft or danger call 110, the police."
+    ],
+    phrases: [
+      ["我的手机丢了。", "I’ve lost my phone.", "丢了 covers lost and gone. If it was stolen, say 被偷了."],
+      ["可能忘在地铁上了。", "I may have left it on the metro.", "忘在 is “left behind at”. You may also hear 落在, said là zài."],
+      ["黑色的，有个蓝色的壳。", "It’s black, with a blue case.", "Start with the colour, then one thing that stands out."],
+      ["能帮我打个电话吗？", "Could you make a call for me?", "For when you have no phone of your own."],
+      ["找到了请联系我。", "Please contact me if you find it.", "Hand over a friend’s number as you say it."]
+    ],
+    exchanges: [
+      { heard: ["您好，需要帮忙吗？", "Hello, do you need help?"], cue: "You have lost your phone.", reply: ["我的手机丢了。", "I’ve lost my phone."] },
+      { heard: ["别着急，在哪儿丢的？", "Don’t worry. Where did you lose it?"], cue: "You may have left it on the metro.", reply: ["可能忘在地铁上了。", "I may have left it on the metro."] },
+      { heard: ["什么样的手机？", "What does it look like?"], cue: "It’s black, with a blue case.", reply: ["黑色的，有个蓝色的壳。", "It’s black, with a blue case."] },
+      { heard: ["您坐的是几号线？", "Which line were you on?"], cue: "Line 2, about ten minutes ago.", reply: ["二号线，大概十分钟以前。", "Line 2, about ten minutes ago."] },
+      { heard: ["留个联系方式吧，找到了通知您。", "Leave your contact details and we’ll let you know if we find it."], cue: "Give a friend’s number.", reply: ["好，这是我朋友的电话。", "OK, this is my friend’s number."] }
+    ],
+    reading: {
+      title: "Lost property notice",
+      lines: [
+        ["失物招领", "Lost property"],
+        ["地点：二号线人民广场站", "Place: People’s Square station, Line 2"],
+        ["时间：每天9:00到18:00", "Hours: 9:00 to 18:00 every day"],
+        ["领取时请带身份证件", "Bring ID when you collect your things"]
+      ],
+      question: "What do you need to bring?",
+      options: ["Your ticket", "Proof of who you are", "A photo of the item"],
+      answer: 1,
+      explain: "领取时 is “when collecting”, and 身份证件 is an identity document, such as a passport."
+    },
+    writing: {
+      prompt: "You are Xiao Li (小李), using a friend’s phone. Say who you are, that your phone is lost, and to contact this number.",
+      sample: ["我是小李，手机丢了，有事先联系这个号。", "It’s Xiao Li. I’ve lost my phone. If you need me, contact this number for now."],
+      characters: ["手", "找"]
+    }
   }
 ];
 

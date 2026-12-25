@@ -33,7 +33,7 @@ describe("OpenAI provider contract", () => {
     resetInMemoryStore();
     Object.assign(env, {
       openaiApiKey: "synthetic-key", openaiSimpleModel: "gpt-6-luna",
-      openaiComplexModel: "gpt-6.1-terra", openaiTerraReasoningEffort: "high"
+      openaiComplexModel: "gpt-6.1-terra"
     });
     vi.stubEnv("ALLOW_DEV_AUTH_FALLBACK", "true");
     vi.stubEnv("SESSION_BUDGET_MAX_TOKENS", "12000");
@@ -59,8 +59,8 @@ describe("OpenAI provider contract", () => {
     expect(request.headers.get("authorization")).toBe("Bearer synthetic-key");
     expect(JSON.stringify(calls)).not.toContain("synthetic-key");
     expect(calls[0]).toMatchObject({
-      model: "gpt-6.1-terra", store: false, max_output_tokens: 5196,
-      reasoning: { effort: "high" },
+      model: "gpt-6.1-terra", store: false, max_output_tokens: 2124,
+      reasoning: { effort: "low" },
       text: { format: { type: "json_schema", name: "mandarin_lesson", strict: true } }
     });
     expect(calls[0]).not.toHaveProperty("messages");
@@ -82,18 +82,17 @@ describe("OpenAI provider contract", () => {
       type: "final", model: "gpt-6.1-terra", budget: { estimatedProjectedCostUsd: 0.000572 }
     });
     expect(calls).toHaveLength(2);
-    expect(calls[0]).toMatchObject({ model: "gpt-6.1-terra", stream: true, reasoning: { effort: "high" } });
+    expect(calls[0]).toMatchObject({ model: "gpt-6.1-terra", stream: true, reasoning: { effort: "low" } });
     expect(calls[0]).not.toHaveProperty("temperature");
     expect(calls[1]).toMatchObject({ model: "gpt-6-luna", max_output_tokens: 320, reasoning: { effort: "none" } });
   });
 
-  it("uses extra-high effort only for Terra, including custom model selection", async () => {
-    Object.assign(env, { openaiTerraReasoningEffort: "xhigh" });
+  it("reasons lightly on Terra and not at all on Luna, including custom model selection", async () => {
     const { calls } = installOpenAIMock();
     for (const customModel of ["gpt-6.1-terra", "gpt-6-luna"]) {
       await generateTutorResponse({ userId, message: "Tea", memoryContext: [], modelSelectionMode: "custom", customModel });
     }
-    expect(calls[0]).toMatchObject({ model: "gpt-6.1-terra", reasoning: { effort: "xhigh" }, max_output_tokens: 7244 });
+    expect(calls[0]).toMatchObject({ model: "gpt-6.1-terra", reasoning: { effort: "low" }, max_output_tokens: 2124 });
     expect(calls[0]).not.toHaveProperty("temperature");
     expect(calls[1]).toMatchObject({ model: "gpt-6-luna", reasoning: { effort: "none" }, max_output_tokens: 1100, temperature: 0.3 });
   });

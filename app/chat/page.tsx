@@ -24,9 +24,11 @@ import {
 import Link from "next/link";
 import { loadSpeechAudio } from "@/lib/speech-audio";
 import { authedFetch } from "@/lib/authed-fetch";
+import { useVoiceInput } from "@/lib/use-voice-input";
 import { isSubmitKey } from "@/lib/keyboard";
 import { DEFAULT_COMPLEX_MODEL, TEXT_MODELS } from "@/lib/models";
 import { Button } from "@/components/ui/button";
+import { MicButton } from "@/components/mic-button";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -339,7 +341,7 @@ function CoachBubble({
 export default function ChatPage() {
   const [sessionId, setSessionId] = useState<string>("");
   const [planSnippet, setPlanSnippet] = useState<string>("");
-  const [input, setInput] = useState("Teach me how to order tea politely.");
+  const [input, setInput] = useState("");
   const [verifyMode, setVerifyMode] = useState(false);
   const [modelSelectionMode, setModelSelectionMode] = useState<"auto" | "simple" | "complex" | "custom">("auto");
   const [customModel, setCustomModel] = useState<string>(DEFAULT_COMPLEX_MODEL);
@@ -356,9 +358,15 @@ export default function ChatPage() {
   const sessionStartedAtRef = useRef<number>(Date.now());
 
   const canSend = useMemo(
-    () => !!sessionId && input.trim().length > 0 && !isLoading,
-    [input, sessionId, isLoading]
+    () => input.trim().length > 0 && !isLoading,
+    [input, isLoading]
   );
+
+  // Lands in the box to check first: a misheard question wastes an answer.
+  const voice = useVoiceInput((transcript) => {
+    setInput((current) => current.trim() ? `${current.trim()} ${transcript}` : transcript);
+    inputRef.current?.focus();
+  });
 
   function extractChinese(text: string): string | null {
     const matches = text.match(/[\u4e00-\u9fff\u3400-\u4dbf]+/g);
@@ -409,7 +417,8 @@ export default function ChatPage() {
     })();
   }, []);
 
-  async function startSession() {
+  /** Resolves the session id, or null after showing what went wrong. */
+  async function startSession(): Promise<string | null> {
     try {
       const response = await authedFetch("/api/session/start", {
         method: "POST",
@@ -419,9 +428,9 @@ export default function ChatPage() {
       if (!response.ok) {
         const text = await response.text();
         setStatusMsg(`Error: ${text}`);
-        return;
+        return null;
       }
-      const data = await response.json();
+      const data = await response.json() as { sessionId: string; planSnippet?: string };
       sessionStartedAtRef.current = Date.now();
       setSessionId(data.sessionId);
       setPlanSnippet(data.planSnippet ?? "");
@@ -441,8 +450,10 @@ export default function ChatPage() {
           // keep whatever the session start returned
         }
       })();
+      return data.sessionId;
     } catch {
       setStatusMsg("Error: Could not start a session. Check your connection and try again.");
+      return null;
     }
   }
 
@@ -477,11 +488,19 @@ export default function ChatPage() {
     setStatusMsg("");
     setIsLoading(true);
 
+    // Asking a question is enough to start; nobody should have to press Start first.
+    const activeSessionId = sessionId || await startSession();
+    if (!activeSessionId) {
+      setInput(userMessage);
+      setIsLoading(false);
+      return;
+    }
+
     // Optimistically add user turn with loading state
     setTurns((prev) => [...prev, { user: userMessage, assistant: null, loading: true }]);
 
     const payload = {
-      sessionId,
+      sessionId: activeSessionId,
       message: userMessage,
       verifyMode,
       intent,
@@ -706,16 +725,13 @@ export default function ChatPage() {
             <div className="flex flex-col items-center justify-center py-16 text-center space-y-3">
               <div className="text-4xl font-bold text-foreground/10 select-none">你好</div>
               <p className="text-sm text-muted-foreground max-w-xs">
-                {sessionStatus === "active"
-                  ? "Ask your coach anything — vocabulary, grammar, pronunciation, or conversation practice."
-                  : "Start a session to begin your Mandarin practice with your AI coach."}
+                Ask your coach anything: vocabulary, grammar, pronunciation or conversation practice.
               </p>
-              {sessionStatus !== "active" && (
-                <Button size="sm" onClick={startSession} className="mt-2">
-                  <Play className="h-4 w-4" />
-                  Start session
-                </Button>
-              )}
+              <div className="flex max-w-md flex-wrap justify-center gap-2 pt-1">
+                {["Teach me how to order tea politely.", "What’s the difference between 会 and 能?", "Chat with me in easy Chinese about my day."].map((starter) => (
+                  <Button key={starter} size="sm" variant="outline" className="h-auto whitespace-normal py-2 text-left" onClick={() => { setInput(starter); inputRef.current?.focus(); }}>{starter}</Button>
+                ))}
+              </div>
             </div>
           ) : (
             turns.map((turn, index) => (
@@ -744,14 +760,16 @@ export default function ChatPage() {
 
       {/* Input area */}
       <div className="px-4 lg:px-8 py-3 bg-background space-y-2">
+        {voice.error && <p role="alert" className="text-sm text-destructive">{voice.error}</p>}
         <div className="flex gap-2">
+          {voice.supported && <MicButton voice={voice} label="Speak your message" size="icon" className="h-11 w-11 self-end" disabled={isLoading} onStart={() => ttsAudioRef.current?.pause()} />}
           <Textarea
             ref={inputRef}
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={handleKeyDown}
-            placeholder={sessionStatus === "active" ? "Ask anything… (Enter to send, Shift+Enter for newline)" : "Start a session first"}
-            disabled={sessionStatus !== "active"}
+            placeholder={voice.listening ? "Listening… speak now" : voice.working ? "Working out what you said…" : "Ask in English or Chinese"}
+            aria-label="Message your coach"
             className="flex-1 min-h-[44px] max-h-32 text-sm resize-none"
             rows={1}
           />

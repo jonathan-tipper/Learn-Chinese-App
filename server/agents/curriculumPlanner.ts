@@ -14,6 +14,7 @@ import {
   updateLearningPlan
 } from "@/server/store";
 import { upcomingSituations } from "@/lib/lesson";
+import { mistakesForPrompt } from "@/server/lessons/mistakes";
 import { listLessons } from "@/server/store/lessons";
 import { chatComplete, zodTextFormat, parseJsonObject } from "@/server/llm/openai";
 
@@ -58,6 +59,8 @@ export interface PlannerContext {
   profile: Profile | null;
   recentSessions: SessionRecord[];
   weakAreas: string[];
+  /** Recent corrections, “said → better”. */
+  mistakes: string[];
   dueCards: number;
   vocabLearning: number;
   vocabMastered: number;
@@ -151,18 +154,15 @@ export function normalizePlanPayload(
 
 /** Deterministic plan used when the model is unavailable. */
 export function buildFallbackPlan(context: Pick<PlannerContext, "startDate" | "profile" | "weakAreas" | "dueCards">) {
-  const goals = context.profile?.goals ?? [];
-  const interests = context.profile?.interests ?? [];
-  const theme = goals[0] ?? interests[0] ?? "daily life";
   const weak = context.weakAreas[0];
   const templates = [
-    { title: "Greetings & warm-up", canDo: `I can greet someone and say one thing about ${theme}`, lessonFocus: `Greetings plus one sentence about ${theme}.`, modalities: ["speaking", "listening"] },
-    { title: "Core phrases", canDo: `I can ask for what I need around ${theme}`, lessonFocus: `Two request patterns (请…, 我想…) applied to ${theme}.`, modalities: ["speaking", "reading"] },
-    { title: "Listening focus", canDo: "I can catch key words in a short exchange", lessonFocus: weak ? `Listening drill targeting ${weak}.` : "Listen to and repeat three short exchanges.", modalities: ["listening", "speaking"] },
-    { title: "Characters", canDo: "I can recognise this week's characters", lessonFocus: "Radicals and mnemonics for this week's new hanzi.", modalities: ["reading", "writing"] },
-    { title: "Real-life roleplay", canDo: `I can hold a 4-line exchange about ${theme}`, lessonFocus: `Roleplay a realistic ${theme} scenario with corrections.`, modalities: ["speaking"] },
-    { title: "Ask anything", canDo: "I can ask my coach a question in Chinese", lessonFocus: "Bring one question from your week; learn to ask it in Chinese.", modalities: ["speaking", "writing"] },
-    { title: "Weekly review", canDo: "I can reuse this week's phrases without notes", lessonFocus: "Recombine the week's vocabulary in one conversation.", modalities: ["review", "speaking"] }
+    { title: "Order a drink", canDo: "I can order a drink the way I like it", lessonFocus: "Order, choose a size, answer for here or to go, and pay.", modalities: ["speaking", "listening"] },
+    { title: "Eat out", canDo: "I can order a meal and change it if something is sold out", lessonFocus: "Get a table, order, handle a dish that is sold out, and ask for the bill.", modalities: ["speaking", "reading"] },
+    { title: "Get across town", canDo: "I can tell a driver where to go and when to stop", lessonFocus: "Give the destination, check how long it takes, and say where to stop.", modalities: ["listening", "speaking"] },
+    { title: "Shop at a market", canDo: "I can ask the price and buy the amount I want", lessonFocus: "Ask the price, understand the answer, choose an amount, and ask for a better deal.", modalities: ["speaking", "listening"] },
+    { title: "Make plans with a friend", canDo: "I can agree a time and place to meet", lessonFocus: "Suggest something, deal with a clash, and settle on a time and place.", modalities: ["writing", "speaking"] },
+    { title: "Get something fixed", canDo: "I can explain what is broken and agree when it will be fixed", lessonFocus: "Say what is wrong, agree a time, and ask who pays.", modalities: ["speaking", "reading"] },
+    { title: "A day out", canDo: "I can use this week’s phrases without notes", lessonFocus: weak ? `Mix this week’s situations in one conversation, watching ${weak}.` : "Mix this week’s situations in one conversation.", modalities: ["review", "speaking"] }
   ];
 
   const items: LearningPlanItem[] = templates.map((template, index) => ({
@@ -178,7 +178,7 @@ export function buildFallbackPlan(context: Pick<PlannerContext, "startDate" | "p
     status: "planned"
   }));
 
-  return { rationale: "A balanced starter week built from your goals. It adapts as you complete sessions.", items };
+  return { rationale: "Seven everyday situations to start with. Your next plan is built from your goals and what you practise.", items };
 }
 
 function describeSessions(sessions: SessionRecord[]) {
@@ -211,6 +211,7 @@ function buildPlannerPrompt(context: PlannerContext) {
     `Review state: ${context.dueCards} cards due, ${context.vocabLearning} words in learning, ${context.vocabMastered} mastered.`,
     `Recently met vocabulary: ${context.recentVocab.length ? context.recentVocab.join(", ") : "none yet"}.`,
     `Weak areas: ${context.weakAreas.length ? context.weakAreas.join(", ") : "none identified"}.`,
+    context.mistakes.length ? `Mistakes they are still fixing (what they said → what to say): <mistakes>${context.mistakes.join("; ")}</mistakes>` : "",
     context.upcoming.length ? `Situations they are preparing for: ${context.upcoming.join("; ")}.` : "",
     "Recent sessions:",
     describeSessions(context.recentSessions),
@@ -219,8 +220,11 @@ function buildPlannerPrompt(context: PlannerContext) {
     "",
     "Rules:",
     "- Day 1 is today. Each day must fit the minutes-per-day budget.",
-    "- Anchor every day in the learner's real goals and interests; name concrete situations, not abstract grammar labels.",
-    "- Progress across the week: introduce, then recombine, then a realistic roleplay, and finish with a review day.",
+    "- Each day is one real situation from this learner's goals and interests that they could meet this week, with another person who talks back. Name the situation, not a grammar point.",
+    "- Days 1 to 6 are six different situations. Do not spread one errand over several days. Day 7 mixes them in one new situation.",
+    "- Every day must be worth doing on its own: something they ask for, find out, sort out or agree. Never plan a day around greetings, thank you, introducing themselves or single words; those come up inside real conversations. Allow one introduction only if they are about to meet someone.",
+    "- Day 1 comes straight from their first goal, and most days from their goals. At most two days are general errands such as ordering food. Then add turns, choices and small problems, such as something being sold out. Keep to their level by keeping lines short, not by making the situation trivial.",
+    "- lessonFocus: what they need to get done and what the other person is likely to ask. No sample Chinese, because the lesson writes that.",
     "- Reuse recently met vocabulary before adding lots of new words. Spend at least one day on weak areas if any.",
     ...(context.upcoming.length ? ["- Build up to each situation they are preparing for, with a rehearsal the day before. Do not plan it after its date."] : []),
     "- Mix modalities across the week from: speaking, listening, reading, writing, review.",
@@ -231,11 +235,12 @@ function buildPlannerPrompt(context: PlannerContext) {
 
 async function loadPlannerContext(userId: string, previousPlan: LearningPlan | null, profile: Profile | null): Promise<PlannerContext> {
   const startDate = localDateString(new Date(), profile?.timezone);
-  const [sessions, progress, vocab, lessons] = await Promise.all([
+  const [sessions, progress, vocab, lessons, mistakes] = await Promise.all([
     listSessionsByUser(userId),
     computeProgressSummary(userId),
     listVocabItems(userId).catch(() => []),
-    listLessons(userId).catch(() => [])
+    listLessons(userId).catch(() => []),
+    mistakesForPrompt(userId)
   ]);
 
   return {
@@ -243,6 +248,7 @@ async function loadPlannerContext(userId: string, previousPlan: LearningPlan | n
     upcoming: upcomingSituations(lessons, startDate).slice(0, 3).map((lesson) => `${lesson.content.title} on ${lesson.eventDate}`),
     recentSessions: sessions,
     weakAreas: progress.weakAreas,
+    mistakes,
     dueCards: progress.dueCards,
     vocabLearning: progress.vocabLearning,
     vocabMastered: progress.vocabMastered,
@@ -285,8 +291,6 @@ async function generatePlan(userId: string, context: PlannerContext, keepOnDenia
     const result = await chatComplete({
       spend: { userId, purpose: "CurriculumPlanner" },
       model: env.openaiComplexModel,
-      // Measured: "high" ran past the timeout, so learners got the template instead of their own plan.
-      effort: "low",
       format: planFormat,
       temperature: 0.4,
       maxTokens: 1800,

@@ -268,7 +268,7 @@ describe("coach core", () => {
 
       const fallback = buildFallbackPlan({ startDate: "2026-09-06", profile: null, weakAreas: ["tone pairs"], dueCards: 4 });
       expect(fallback.items).toHaveLength(7);
-      expect(fallback.items[2].lessonFocus).toContain("tone pairs");
+      expect(fallback.items[6].lessonFocus).toContain("tone pairs");
     });
 
     it("computes dates in the learner's timezone and detects coverage", () => {
@@ -415,7 +415,7 @@ describe("coach core", () => {
       expect(first.card.entry).toBe("茶");
       expect(first.card.characters[0].mnemonic).toContain("tea");
       expect(calls.at(-1)).toMatchObject({
-        model: "gpt-6.1-terra", reasoning: { effort: "high" }, text: { format: { name: "character_card" } }
+        model: "gpt-6.1-terra", reasoning: { effort: "low" }, text: { format: { name: "character_card" } }
       });
 
       const cardCalls = () => calls.filter((call) => JSON.stringify(call.input).includes("Create a learning card")).length;

@@ -216,13 +216,13 @@ export default function HomePage() {
               </div>
               <div className="flex-1 min-w-0 space-y-1">
                 <div className="flex items-center gap-1.5">
-                  <h2 className="font-semibold text-foreground">Quick Practice</h2>
+                  <h2 className="font-semibold text-foreground">Review</h2>
                   <ChevronRight className="h-4 w-4 text-muted-foreground group-hover:translate-x-0.5 transition-transform" />
                 </div>
                 <p className="text-sm text-muted-foreground leading-relaxed">
-                  Spaced repetition flashcards for due vocabulary.
+                  Words you’ve met and mistakes to fix, by ear, voice, eye and hand.
                 </p>
-                <Badge variant="secondary" className="text-xs">~2 min</Badge>
+                <Badge variant="secondary" className="text-xs">{stats?.dueCards ? `${stats.dueCards} due` : "~2 min"}</Badge>
               </div>
             </Link>
           </CardContent>
@@ -236,11 +236,11 @@ export default function HomePage() {
               </div>
               <div className="flex-1 min-w-0 space-y-1">
                 <div className="flex items-center gap-1.5">
-                  <h2 className="font-semibold text-foreground">Tone Drill</h2>
+                  <h2 className="font-semibold text-foreground">Tones</h2>
                   <ChevronRight className="h-4 w-4 text-muted-foreground group-hover:translate-x-0.5 transition-transform" />
                 </div>
                 <p className="text-sm text-muted-foreground leading-relaxed">
-                  Listen and identify Mandarin tone contrasts.
+                  Hear the difference, then say them and see your pitch.
                 </p>
                 <Badge variant="secondary" className="text-xs">~3 min</Badge>
               </div>

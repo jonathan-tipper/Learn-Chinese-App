@@ -21,6 +21,12 @@ function load(text: string, speed: number) {
   return audio;
 }
 
+/** The coach's recording of a line, for comparing with the learner's. */
+export async function coachRecording(text: string): Promise<ArrayBuffer> {
+  const element = await load(text, NORMAL);
+  return (await fetch(element.src)).arrayBuffer();
+}
+
 /** Clear voices that ship with macOS, iOS, Windows, Chrome and Edge. Many others are novelty voices. */
 const GOOD_VOICES = /Tingting|Ting-Ting|Google|Natural|Xiaoxiao|Yaoyao|Huihui|Lili/i;
 

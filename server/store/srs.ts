@@ -103,6 +103,8 @@ export interface SrsCardContext {
   examples?: string[];
   /** Extra tags such as the reply topic; "auto-generated" is always added. */
   tags?: string[];
+  /** Hints to show as they are, in place of a cloze. */
+  hints?: string[];
 }
 
 const DEFAULT_HINT = "Recall context from your last session";
@@ -121,6 +123,7 @@ export function chineseSentenceFromExample(example: string) {
  * word appeared in, falling back to the topic it came up under.
  */
 export function buildAnswerSafeHints(chinese: string, context: SrsCardContext = {}) {
+  if (context.hints?.length) return context.hints;
   const term = chinese.trim();
   const hints: string[] = [];
 

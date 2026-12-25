@@ -33,9 +33,11 @@ import { POST as sessionEnd } from "@/app/api/session/end/route";
 import { POST as sessionStart } from "@/app/api/session/start/route";
 import { GET as speaking } from "@/app/api/speaking/prompts/route";
 import { GET as dueCards } from "@/app/api/srs/next/route";
+import { POST as transcribe } from "@/app/api/speech/transcribe/route";
 import { POST as tts } from "@/app/api/voice/tts/route";
 import { env } from "@/lib/env";
 import { parseSpendConfig } from "@/lib/spend-limit";
+import { encodeWav } from "@/lib/wav";
 import { chatComplete, MAX_INPUT_BYTES, maxTextCostMicros } from "@/server/llm/openai";
 import * as store from "@/server/store";
 import { resetInMemoryStore } from "@/server/store/inMemory";
@@ -54,6 +56,9 @@ function request(path: string, method = "GET", body?: unknown, signal?: AbortSig
     body: body === undefined ? undefined : JSON.stringify(body)
   });
 }
+const recording = (user: string) => new Request("http://localhost/api/speech/transcribe", {
+  method: "POST", headers: { "x-user-id": user, "content-type": "audio/wav" }, body: encodeWav(new Float32Array(16_000).fill(0.1))
+});
 const lookup = (query = "") => card(request(`/api/characters/x${query}`), { params: Promise.resolve({ entry: encodeURIComponent("茶") }) });
 const onboardingBody = { goals: ["travel"], level: "beginner", timezone: "UTC", coachStyle: "friendly", minutesPerDay: 10 };
 
@@ -87,7 +92,8 @@ const routes: Array<{ name: string; denied: 200 | "error"; prepare?: () => Promi
   { name: "speaking prompts", denied: 200, call: () => speaking(request("/api/speaking/prompts")) },
   { name: "speaking prompts refresh", denied: "error", call: () => speaking(request("/api/speaking/prompts?refresh=1")) },
   { name: "weekly recap", denied: 200, prepare: () => practised(true), call: () => recap(request("/api/progress/weekly-recap")) },
-  { name: "speech", denied: "error", call: () => tts(request("/api/voice/tts", "POST", { text: "你好" })) }
+  { name: "speech", denied: "error", call: () => tts(request("/api/voice/tts", "POST", { text: "你好" })) },
+  { name: "transcription", denied: "error", call: () => transcribe(recording(userId)) }
 ];
 
 describe("shared spend limit", () => {
@@ -121,7 +127,8 @@ describe("shared spend limit", () => {
       const response = await call(prepared);
       expect(response.status).toBe(200);
       await response.text();
-      const calls = fetchMock.mock.calls.length + speech.open.mock.calls.length;
+      // The SDK also probes the fetch implementation itself before sending a file.
+      const calls = fetchMock.mock.calls.filter(([url]) => String(url).startsWith("https:")).length + speech.open.mock.calls.length;
       expect(calls).toBeGreaterThan(0);
       expect(spendRows()).toHaveLength(calls);
       expect(spendRows().every((row) => row.status === "settled" && row.chargedMicros! > 0 && row.chargedMicros! <= row.reservedMicros)).toBe(true);
@@ -343,12 +350,7 @@ describe("shared spend limit", () => {
     });
 
     it("includes Terra reasoning in the reservation", () => {
-      Object.assign(env, { openaiTerraReasoningEffort: "high" });
-      expect(maxTextCostMicros("gpt-6.1-terra", 1000, 1100)).toBe(1250 + (1100 + 4096) * 5);
-      Object.assign(env, { openaiTerraReasoningEffort: "xhigh" });
-      expect(maxTextCostMicros("gpt-6.1-terra", 1000, 1100)).toBe(1250 + (1100 + 6144) * 5);
-      expect(maxTextCostMicros("gpt-6.1-terra", 1000, 1100, "low")).toBe(1250 + (1100 + 1024) * 5);
-      expect(maxTextCostMicros("gpt-6-luna", 1000, 1100, "low")).toBe(125 + 550);
+      expect(maxTextCostMicros("gpt-6.1-terra", 1000, 1100)).toBe(1250 + (1100 + 1024) * 5);
       expect(maxTextCostMicros("gpt-6-luna", 1000, 1100)).toBe(125 + 550);
     });
   });

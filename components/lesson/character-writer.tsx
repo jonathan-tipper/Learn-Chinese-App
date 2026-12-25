@@ -5,6 +5,9 @@ import type HanziWriter from "hanzi-writer";
 import { CheckCircle2, Eye, PenLine } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
+/** Few enough misses to say the learner can write it. */
+export const WRITTEN_WELL = 3;
+
 const SIZE = 260;
 type Stage = "loading" | "trace" | "memory" | "done" | "unavailable";
 
